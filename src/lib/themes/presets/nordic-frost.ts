@@ -1,0 +1,43 @@
+import { defineTheme } from '../types'
+
+export default defineTheme({
+  id: 'nordic-frost',
+  name: 'Nordic Frost',
+  description: 'Calm slate and ice blues with soft, generous curves.',
+  mode: 'dark',
+  order: 14,
+  tags: ['calm', 'cool', 'blue'],
+  preview: { bg: '#0f1620', surface: '#1b2736', text: '#e6edf5', accent: '#88c0d0' },
+  fonts: { ui: 'inter', display: 'outfit' },
+  tokens: {
+    '--accent-rgb': '136 192 208',
+    '--accent-2': '#81a1c1',
+    '--on-accent': '#0b1a22',
+    '--bg': '#0f1620',
+    '--bg-2': '#141d29',
+    '--bg-3': '#1b2736',
+    '--app-bg': 'radial-gradient(1000px 600px at 20% -10%, rgb(136 192 208 / 0.12), transparent 60%), #0f1620',
+    '--panel': 'rgb(24 34 48 / 0.78)',
+    '--surface': 'rgb(200 225 255 / 0.05)',
+    '--surface-2': 'rgb(200 225 255 / 0.09)',
+    '--surface-3': 'rgb(200 225 255 / 0.14)',
+    '--menu-bg': 'rgb(24 34 48 / 0.95)',
+    '--border': 'rgb(200 225 255 / 0.1)',
+    '--border-strong': 'rgb(200 225 255 / 0.2)',
+    '--text': '#e6edf5',
+    '--text-2': '#aebccc',
+    '--text-3': '#8196ac',
+    '--radius-scale': '1.4',
+    '--blur': '26px',
+    '--saturate': '1.1',
+    '--shadow': '0 8px 28px rgb(4 10 18 / 0.4)',
+    '--heading-weight': '600',
+    '--display-weight': '500',
+    '--label-transform': 'none',
+    '--label-tracking': '0.02em',
+    '--line-height': '1.55',
+  },
+  extraCss: `
+    {root} .page-title { color: #eef4fb; letter-spacing: -0.01em; }
+  `,
+})

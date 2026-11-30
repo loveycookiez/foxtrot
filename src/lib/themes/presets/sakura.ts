@@ -1,0 +1,53 @@
+import { defineTheme } from '../types'
+
+/** Pastel pink and cream, very round, soft and playful. */
+export default defineTheme({
+  id: 'sakura',
+  name: 'Sakura',
+  description: 'Pastel pink on cream with extra-round corners and soft blossom glow.',
+  mode: 'light',
+  order: 111,
+  tags: ['pastel', 'playful'],
+  preview: { bg: '#fff3f5', surface: '#ffffff', text: '#3a1f2b', accent: '#c92a5f' },
+  fonts: { ui: 'outfit', display: 'outfit' },
+  tokens: {
+    '--accent-rgb': '201 42 95',
+    '--accent-2': '#f6a5c0',
+    '--on-accent': '#ffffff',
+    '--bg': '#fff3f5',
+    '--bg-2': '#ffffff',
+    '--bg-3': '#fde4ea',
+    '--app-bg':
+      'radial-gradient(900px 600px at 85% -10%, rgb(255 190 210 / 0.55), transparent 60%), radial-gradient(700px 500px at -5% 105%, rgb(255 226 200 / 0.7), transparent 60%), #fff3f5',
+    '--panel': 'rgb(255 255 255 / 0.7)',
+    '--surface': 'rgb(201 42 95 / 0.05)',
+    '--surface-2': 'rgb(201 42 95 / 0.09)',
+    '--surface-3': 'rgb(201 42 95 / 0.15)',
+    '--border': 'rgb(201 42 95 / 0.16)',
+    '--border-strong': 'rgb(201 42 95 / 0.32)',
+    '--menu-bg': 'rgb(255 255 255 / 0.96)',
+    '--scrim': 'rgb(80 30 50 / 0.28)',
+    '--tooltip-bg': 'rgb(255 255 255 / 0.98)',
+    '--text': '#3a1f2b',
+    '--text-2': '#6b4455',
+    '--text-3': '#85586a',
+    '--shadow': '0 8px 28px rgb(201 42 95 / 0.14)',
+    '--shadow-sm': '0 2px 10px rgb(201 42 95 / 0.12)',
+    '--shadow-lg': '0 24px 56px rgb(201 42 95 / 0.2)',
+    '--shadow-cover': '0 18px 40px rgb(201 42 95 / 0.28)',
+    '--danger': '#c92a4a',
+    '--success': '#1f8a4c',
+    '--warn': '#a8620a',
+    '--slider-thumb': 'var(--accent)',
+    '--slider-track': 'rgb(201 42 95 / 0.2)',
+    '--switch-off': 'rgb(201 42 95 / 0.25)',
+    '--on-danger': '#ffffff',
+    '--radius-scale': '1.6',
+    '--heading-weight': '600',
+    '--label-transform': 'none',
+    '--label-tracking': '0.02em',
+  },
+  extraCss: `
+    {root} .page-title { color: var(--accent); }
+  `,
+})

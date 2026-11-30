@@ -1,0 +1,35 @@
+/* Cover-art palette: every colour comes from theme tokens, so each theme gets its own native sleeves. */
+.fx-art {
+  --acc: var(--accent);
+  --ink: color-mix(in srgb, var(--bg) 80%, #000);
+  --paper: color-mix(in srgb, var(--text) 84%, var(--bg-3));
+  --acc-deep: color-mix(in srgb, var(--acc) 64%, var(--ink));
+  --acc-soft: color-mix(in srgb, var(--acc) 34%, var(--paper));
+  --deep: color-mix(in srgb, var(--acc) 15%, var(--ink));
+}
+:root[data-mode='light'] .fx-art {
+  --ink: var(--text);
+  --paper: color-mix(in srgb, var(--bg-2) 55%, var(--bg));
+  --acc-deep: color-mix(in srgb, var(--acc) 70%, var(--text));
+  --acc-soft: color-mix(in srgb, var(--acc) 30%, var(--paper));
+  --deep: color-mix(in srgb, var(--acc) 22%, var(--text));
+}
+/* high contrast: pure paper and ink, no mixed greys */
+:root[data-theme='high-contrast'] .fx-art { --paper: #fff; --ink: #000; --acc-soft: color-mix(in srgb, var(--acc) 45%, #fff); --acc-deep: color-mix(in srgb, var(--acc) 70%, #000); }
+/* f = field, k = key ink on the field, s = spot colour */
+.fx-art.ta { --f: var(--acc); --k: var(--on-accent, #111); --s: var(--paper); }
+.fx-art.tb { --f: var(--acc); --k: var(--on-accent, #111); --s: var(--ink); }
+.fx-art.tc { --f: var(--paper); --k: var(--ink); --s: var(--acc); }
+.fx-art.td { --f: var(--acc-soft); --k: var(--ink); --s: var(--acc-deep); }
+.fx-art.te { --f: var(--ink); --k: var(--paper); --s: var(--acc); }
+/* dark fields get a hairline so they never dissolve into a dark UI */
+.fx-art.te::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent); }
+/* neutral tones for track placeholders */
+.fx-art.n1 { --f: color-mix(in srgb, var(--acc) 10%, var(--bg-3)); --k: color-mix(in srgb, var(--text) 44%, var(--bg-3)); --s: var(--acc); }
+.fx-art.n2 { --f: color-mix(in srgb, var(--text) 9%, var(--bg-3)); --k: color-mix(in srgb, var(--text) 44%, var(--bg-3)); --s: var(--acc); }
+.fx-art.n3 { --f: color-mix(in srgb, var(--acc) 18%, var(--bg-2)); --k: color-mix(in srgb, var(--text) 48%, var(--bg-3)); --s: var(--acc); }
+
+.fx-art .grain { position: absolute; inset: 0; pointer-events: none; opacity: 0.13; mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E"); }
+:root[data-mode='light'] .fx-art .grain { opacity: 0.1; }
+.fx-art text { font-family: var(--font-display, var(--font-ui)); font-weight: 800; text-transform: uppercase; letter-spacing: -0.02em; }

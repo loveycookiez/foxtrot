@@ -1,0 +1,52 @@
+import { defineTheme } from '../types'
+
+/** Pure greyscale chrome. Only album art brings colour. */
+export default defineTheme({
+  id: 'monochrome',
+  name: 'Monochrome',
+  description: 'Pure greyscale, elegantly restrained. Only the cover art carries colour.',
+  mode: 'dark',
+  order: 80,
+  accent: 'fixed',
+  tags: ['minimal', 'greyscale', 'elegant'],
+  preview: { bg: '#0d0d0d', surface: '#1a1a1a', text: '#efefef', accent: '#e6e6e6' },
+  fonts: { ui: 'inter', display: 'fraunces' },
+  tokens: {
+    '--accent-rgb': '230 230 230',
+    '--accent-2': '#bdbdbd',
+    '--on-accent': '#0d0d0d',
+    '--bg': '#0d0d0d',
+    '--bg-2': '#141414',
+    '--bg-3': '#1c1c1c',
+    '--app-bg': 'radial-gradient(900px 500px at 70% -10%, rgb(255 255 255 / 0.05), transparent 70%), #0d0d0d',
+    '--panel': 'rgb(22 22 22 / 0.8)',
+    '--surface': 'rgb(255 255 255 / 0.045)',
+    '--surface-2': 'rgb(255 255 255 / 0.085)',
+    '--surface-3': 'rgb(255 255 255 / 0.14)',
+    '--border': 'rgb(255 255 255 / 0.09)',
+    '--border-strong': 'rgb(255 255 255 / 0.18)',
+    '--menu-bg': 'rgb(26 26 26 / 0.96)',
+    '--text': '#efefef',
+    '--text-2': '#b0b0b0',
+    '--text-3': '#8a8a8a',
+    '--danger': '#e0e0e0',
+    '--success': '#cfcfcf',
+    '--warn': '#b8b8b8',
+    '--on-danger': '#0d0d0d',
+    '--radius-scale': '0.8',
+    '--shadow': '0 10px 34px rgb(0 0 0 / 0.5)',
+    '--display-weight': '400',
+    '--display-tracking': '-0.01em',
+    '--label-tracking': '0.14em',
+    '--play-bg': '#efefef',
+    '--play-fg': '#0d0d0d',
+    '--slider-thumb': '#efefef',
+    '--focus-ring': '2px solid #efefef',
+    '--scrollbar-thumb': 'rgb(255 255 255 / 0.18)',
+    '--scrollbar-thumb-hover': 'rgb(255 255 255 / 0.32)',
+  },
+  extraCss: `
+    {root} .page-title { font-weight: 300; letter-spacing: 0.01em; }
+    {root} ::selection { background: rgb(255 255 255 / 0.9); color: #0d0d0d; }
+  `,
+})

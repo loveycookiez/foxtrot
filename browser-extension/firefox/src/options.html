@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Foxtrot add-on settings</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main>
+    <header>
+      <img src="../icons/icon-48.png" alt="" width="40" height="40">
+      <h1>Foxtrot add-on</h1>
+    </header>
+
+    <section>
+      <h2>Connection</h2>
+      <p class="hint">Open Foxtrot, go to Settings, Integrations, Browser extension, and copy the token.</p>
+      <label>Port <input id="port" type="number" min="1" max="65535" value="47823"></label>
+      <label>Token <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste token from Foxtrot"></label>
+      <div class="row">
+        <button id="test" type="button">Test connection</button>
+        <span id="status" role="status"></span>
+      </div>
+    </section>
+
+    <section>
+      <h2>Behavior</h2>
+      <label>Default target playlist
+        <select id="playlistId"><option value="">None (library only)</option></select>
+      </label>
+      <label class="check"><input id="showButton" type="checkbox"> Show the button on YouTube pages</label>
+      <label class="check"><input id="notify" type="checkbox"> Desktop notification when a download finishes</label>
+    </section>
+    <p class="hint" id="saved"></p>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>

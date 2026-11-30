@@ -1,0 +1,76 @@
+# Foxtrot
+
+Foxtrot is a local music player and downloader for Windows. It plays your library with a Rust audio engine, fetches tracks from YouTube, YouTube Music and SoundCloud (and Spotify metadata matched to YouTube), and keeps lyrics, cover art and listening stats together in one place. It is built with Tauri 2, a Rust backend and a Svelte 5 + TypeScript frontend.
+
+## Download
+
+Grab the latest Windows installer (`Foxtrot_x.y.z_x64-setup.exe`) from the [Releases page](https://github.com/loveycookiez/foxtrot/releases/latest), run it, and you are done. No admin rights or extra installs are needed; Windows 10/11 already ship the WebView2 runtime.
+
+Windows SmartScreen may warn that the app is from an unknown publisher, because the installer is not code-signed. Click **More info → Run anyway**.
+
+## Features
+
+- **Library and playlists:** manual playlists with ordering and custom cover images (or automatic collages), smart playlists driven by rules (seeded defaults include Most Played, Recently Added, Favorites and Never Played), and M3U import and export.
+- **Discover:** recommendations built from your own listening (completion, recency, favourites, skips) and Deezer's related artists, radios and new releases, with 30-second previews and one-click downloads.
+- **Synced lyrics** from LRCLIB, NetEase, Kugou and YouTube captions, with a manual search picker, edits and timing offsets.
+- **Themes, layouts and fullscreen:** 19 themes, 8 layout presets, 12 fullscreen styles (vinyl, karaoke, galaxy, CRT and more) and 14 audio visualizers.
+- **Plugins:** around 20 built-in, toggleable plugins (endless radio, global hotkeys, desktop lyrics overlay, recap, goals, achievements, sleep timer, and more). See [docs/EXTENDING.md](docs/EXTENDING.md) to write your own.
+- **Audio engine:** gapless playback, crossfade, fade on pause and play, a 10-band EQ with preamp, loudness normalization, shuffle and repeat modes, and a sleep timer.
+- **Downloads** from YouTube, YouTube Music and SoundCloud, plus Spotify tracks, playlists and albums. Spotify metadata is matched to YouTube with accuracy scoring, and uncertain matches go to a review queue.
+- **Cover art** embedded in files and cached in the library.
+- **Listening stats:** overview by range, play history and streaks.
+- **Radio and suggestions:** local radio from a similarity mix, and online suggestions.
+- **Rearrangeable UI:** drag-to-reorder sidebar and home widgets, resizable side panels, and configurable track list columns.
+- **Mini-player**, **Windows media keys** and flyout integration, **Discord presence**, and a system tray icon.
+
+## Prerequisites
+
+- [Rust](https://rustup.rs/) (stable)
+- [Node.js](https://nodejs.org/) 20 or newer
+- [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) runtime (preinstalled on most up-to-date Windows 10 and 11 machines)
+- Microsoft C++ Build Tools with the MSVC toolchain (installed through Visual Studio Build Tools, workload "Desktop development with C++")
+
+## Getting started
+
+```bash
+npm install
+npm run app:dev       # run the app in development mode (no auto-restart)
+npm run app:build     # build src-tauri/target/release/foxtrot.exe for everyday use
+npm run tauri build   # produce a release build and installers
+```
+
+`yt-dlp` and `ffmpeg` are not bundled. Foxtrot downloads them automatically on first use into the app data folder, and you can update them from Settings.
+
+## Optional setup
+
+### Spotify API keys
+
+Spotify metadata works without any setup by falling back to the public embed pages. For full Web API metadata:
+
+1. Create an app at <https://developer.spotify.com/dashboard>.
+2. Copy its Client ID and Client Secret.
+3. Paste them into Foxtrot under Settings.
+
+### Discord presence
+
+1. Create an application at <https://discord.com/developers/applications>.
+2. Copy its Application ID.
+3. Paste it into Foxtrot under Settings. Leave it empty to disable Discord presence.
+
+## Data locations
+
+- **Library database:** `%APPDATA%\app.foxtrot.player\library.db`
+- **Cover cache, tools and temporary files:** `%APPDATA%\app.foxtrot.player\`
+- **Music files:** the folder set in Settings (default `~\Music\Foxtrot`)
+
+## Project structure
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the internals: the Rust modules, the shared events and commands, and how the audio, download, library and frontend parts fit together.
+
+## Legal
+
+Only download content you have the right to download. Foxtrot is a tool. You are responsible for complying with the copyright laws in your country and with the terms of service of the sites you use.
+
+## Firefox add-on
+
+A Firefox add-on in `browser-extension/firefox/` adds the current YouTube or YouTube Music song to Foxtrot in one click (page button, toolbar button and context menu). See [browser-extension/firefox/README.md](browser-extension/firefox/README.md).

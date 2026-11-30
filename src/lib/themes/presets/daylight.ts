@@ -1,0 +1,38 @@
+import { defineTheme } from '../types'
+
+/** The original Foxtrot light look. Template for new light themes: set every colour token. */
+export default defineTheme({
+  id: 'daylight',
+  name: 'Daylight',
+  description: 'Bright, airy frosted glass with soft shadows.',
+  mode: 'light',
+  order: 1,
+  tags: ['default'],
+  preview: { bg: '#f4f4f8', surface: '#ffffff', text: '#15151c', accent: '#f26a28' },
+  fonts: { ui: 'inter' },
+  tokens: {
+    '--accent-rgb': '242 106 40',
+    '--bg': '#f4f4f8',
+    '--bg-2': '#ffffff',
+    '--bg-3': '#ececf2',
+    '--panel': 'rgb(255 255 255 / 0.74)',
+    '--surface': 'rgb(0 0 0 / 0.035)',
+    '--surface-2': 'rgb(0 0 0 / 0.06)',
+    '--surface-3': 'rgb(0 0 0 / 0.1)',
+    '--border': 'rgb(0 0 0 / 0.09)',
+    '--border-strong': 'rgb(0 0 0 / 0.16)',
+    '--menu-bg': 'rgb(255 255 255 / 0.94)',
+    '--scrim': 'rgb(20 20 40 / 0.28)',
+    '--tooltip-bg': 'rgb(255 255 255 / 0.97)',
+    '--text': '#15151c',
+    '--text-2': '#565666',
+    '--text-3': '#8b8b9a',
+    '--shadow': '0 8px 30px rgb(30 30 60 / 0.16)',
+    '--shadow-sm': '0 2px 10px rgb(30 30 60 / 0.1)',
+    '--shadow-lg': '0 24px 60px rgb(30 30 60 / 0.22)',
+    '--shadow-cover': '0 24px 44px rgb(30 30 60 / 0.28)',
+    '--danger': '#d6294a',
+    '--success': '#12a150',
+    '--warn': '#b7791f',
+  },
+})
