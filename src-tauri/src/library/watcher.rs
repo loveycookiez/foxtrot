@@ -487,7 +487,7 @@ mod tests {
         assert_eq!(classify(&to), vec![Change::Created("C:\\m\\a.flac".into())]);
         // content modifications of audio files are reported (imports wait for them to settle)
         let md = ev(EventKind::Modify(ModifyKind::Data(notify::event::DataChange::Any)), &["C:\\m\\a.mp3"]);
-        assert_eq!(classify(&md), vec![Change::Modified("C:/m/a.mp3".into())]);
+        assert_eq!(classify(&md), vec![Change::Modified("C:\\m\\a.mp3".into())]);
         let img = ev(EventKind::Modify(ModifyKind::Data(notify::event::DataChange::Any)), &["C:/m/a.jpg"]);
         assert!(classify(&img).is_empty());
         let cr = ev(EventKind::Create(CreateKind::File), &["C:\\m\\a.mp3"]);

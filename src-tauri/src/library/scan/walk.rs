@@ -86,6 +86,18 @@ fn skip_dir_name(name: &str) -> bool {
         || name.eq_ignore_ascii_case("$Recycle.Bin")
 }
 
+/// Hidden files. Windows: none by name (hidden is a file attribute there, and only hidden
+/// folders are skipped). Linux: dot-files, which is how files are hidden there; this also drops
+/// macOS `._*` resource-fork files that look like audio files but aren't.
+#[cfg(windows)]
+fn skip_file_name(_name: &str) -> bool {
+    false
+}
+#[cfg(not(windows))]
+fn skip_file_name(name: &str) -> bool {
+    name.starts_with('.')
+}
+
 /// Walk one root, calling `on_file` for each audio file. Returns false when the root itself
 /// cannot be opened (unplugged drive, no permission).
 pub fn walk_root(root: &Path, root_idx: usize, exclude: &[PathBuf], on_file: &mut dyn FnMut(Found)) -> bool {
@@ -117,6 +129,9 @@ pub fn walk_root(root: &Path, root_idx: usize, exclude: &[PathBuf], on_file: &mu
     });
     for entry in walker.flatten() {
         if !entry.file_type().is_file() || !formats::is_audio(entry.path()) {
+            continue;
+        }
+        if skip_file_name(&entry.file_name().to_string_lossy()) {
             continue;
         }
         let Ok(md) = entry.metadata() else { continue };
@@ -177,5 +192,24 @@ mod tests {
         assert!(ok);
         assert_eq!(got, vec!["x.mp3", "y.FLAC", "z.wma"]);
         assert!(!walk_root(Path::new("Z:\\no\\such\\drive"), 0, &[], &mut |_| {}));
+    }
+
+    #[test]
+    fn dot_files() {
+        let dir = std::env::temp_dir().join(format!("foxtrot-dot-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(dir.join(".cache/deep")).unwrap();
+        std::fs::create_dir_all(dir.join("Album")).unwrap();
+        for f in ["Album/01 a.mp3", "Album/._01 a.mp3", ".x.flac", ".cache/deep/c.opus", "Album/.b.ogg"] {
+            std::fs::write(dir.join(f), b"data").unwrap();
+        }
+        let mut got = Vec::new();
+        walk_root(&dir, 0, &[], &mut |f| got.push(f.path.file_name().unwrap().to_string_lossy().into_owned()));
+        got.sort();
+        let _ = std::fs::remove_dir_all(&dir);
+        // dot-folders are skipped everywhere; dot-files only where they mean "hidden"
+        #[cfg(windows)]
+        assert_eq!(got, vec!["._01 a.mp3", ".b.ogg", ".x.flac", "01 a.mp3"]);
+        #[cfg(not(windows))]
+        assert_eq!(got, vec!["01 a.mp3"]);
     }
 }
