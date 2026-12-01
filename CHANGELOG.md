@@ -4,6 +4,20 @@ Shown inside Foxtrot once after an update (Settings → About shows it any time)
 Format: `## <version> - <YYYY-MM-DD>`, optional `### <group>` headings, and `- ` bullets.
 The release script uses the newest section as the update's release notes.
 
+## 0.2.1 - 2026-12-01
+
+### New
+- Foxtrot runs on Linux. Get the AppImage, which updates itself from inside Foxtrot, or the .deb package for Debian and Ubuntu from the Releases page. Your music, downloads, lyrics, playlists and stats work the same way as on Windows.
+- On Linux, media keys and your desktop's "now playing" controls work through MPRIS, and Foxtrot sits in the system tray.
+- On Linux, Foxtrot uses ffmpeg from your system when it's installed, and yt-dlp from your system until it has downloaded its own copy. Anything missing is downloaded and checksum-verified, like on Windows.
+
+### Linux
+- With the .deb package, the update notice links to the download page instead of updating in place.
+- Logging out, shutting down or pressing Ctrl+C keeps your queue and position, like a normal quit.
+- Stopping a download also stops its conversion step.
+- Hidden files (names starting with a dot) are skipped when scanning.
+- Short audio hiccups no longer restart the audio output, so playback doesn't stutter.
+
 ## 0.2.0 - 2026-12-01
 
 ### New

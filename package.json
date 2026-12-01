@@ -1,7 +1,7 @@
 {
   "name": "foxtrot",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -41,7 +41,7 @@
   },
   "license": "MIT",
   "author": "seefox",
-  "description": "Local music player and downloader for Windows",
+  "description": "Local music player and downloader",
   "repository": {
     "type": "git",
     "url": "https://github.com/loveycookiez/foxtrot.git"
