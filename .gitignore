@@ -29,3 +29,6 @@ browser-extension/*/web-ext-artifacts/
 # Local design drafts and leftovers
 icon-variants/
 *.bak
+
+# Release output (installer, signature, latest.json)
+release/

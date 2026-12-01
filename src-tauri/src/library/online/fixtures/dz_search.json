@@ -1,0 +1,81 @@
+{
+ "data": [
+  {
+   "id": 66609426,
+   "title": "Get Lucky (Radio Edit - feat. Pharrell Williams and Nile Rodgers)",
+   "title_short": "Get Lucky",
+   "title_version": "(Radio Edit - feat. Pharrell Williams and Nile Rodgers)",
+   "isrc": "USQX91300809",
+   "duration": 248,
+   "artist": {
+    "id": 27,
+    "name": "Daft Punk"
+   },
+   "album": {
+    "id": 6516139,
+    "title": "Get Lucky (Radio Edit - feat. Pharrell Williams and Nile Rodgers)",
+    "cover_big": "https://cdn-images.dzcdn.net/images/cover/bc49adb87758e0c8c4e508a9c5cce85d/500x500-000000-80-0-0.jpg",
+    "cover_xl": "https://cdn-images.dzcdn.net/images/cover/bc49adb87758e0c8c4e508a9c5cce85d/1000x1000-000000-80-0-0.jpg"
+   },
+   "type": "track"
+  },
+  {
+   "id": 67238735,
+   "title": "Get Lucky (feat. Pharrell Williams and Nile Rodgers)",
+   "title_short": "Get Lucky",
+   "title_version": "(feat. Pharrell Williams and Nile Rodgers)",
+   "isrc": "USQX91300108",
+   "duration": 367,
+   "artist": {
+    "id": 27,
+    "name": "Daft Punk"
+   },
+   "album": {
+    "id": 6575789,
+    "title": "Random Access Memories",
+    "cover_big": "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/500x500-000000-80-0-0.jpg",
+    "cover_xl": "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/1000x1000-000000-80-0-0.jpg"
+   },
+   "type": "track"
+  },
+  {
+   "id": 2271581007,
+   "title": "Get Lucky (feat. Pharrell Williams and Nile Rodgers)",
+   "title_short": "Get Lucky",
+   "title_version": "(feat. Pharrell Williams and Nile Rodgers)",
+   "isrc": "USQX91300108",
+   "duration": 369,
+   "artist": {
+    "id": 27,
+    "name": "Daft Punk"
+   },
+   "album": {
+    "id": 438167857,
+    "title": "Random Access Memories (10th Anniversary Edition)",
+    "cover_big": "https://cdn-images.dzcdn.net/images/cover/d99e2c9df92886c5098af5973cb9298e/500x500-000000-80-0-0.jpg",
+    "cover_xl": "https://cdn-images.dzcdn.net/images/cover/d99e2c9df92886c5098af5973cb9298e/1000x1000-000000-80-0-0.jpg"
+   },
+   "type": "track"
+  },
+  {
+   "id": 2478010461,
+   "title": "Get Lucky (Drumless Edition) (ft. Pharrell Williams and Nile Rodgers)",
+   "title_short": "Get Lucky (Drumless Edition) (ft. Pharrell Williams and Nile Rodgers)",
+   "title_version": "",
+   "isrc": "GBDUW2300160",
+   "duration": 367,
+   "artist": {
+    "id": 27,
+    "name": "Daft Punk"
+   },
+   "album": {
+    "id": 494309801,
+    "title": "Random Access Memories (Drumless Edition)",
+    "cover_big": "https://cdn-images.dzcdn.net/images/cover/bb8b5f188ae380ac3a7c876b70556357/500x500-000000-80-0-0.jpg",
+    "cover_xl": "https://cdn-images.dzcdn.net/images/cover/bb8b5f188ae380ac3a7c876b70556357/1000x1000-000000-80-0-0.jpg"
+   },
+   "type": "track"
+  }
+ ],
+ "total": 5
+}

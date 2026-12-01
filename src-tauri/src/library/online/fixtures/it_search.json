@@ -1,0 +1,43 @@
+{
+ "resultCount": 3,
+ "results": [
+  {
+   "trackId": 617154366,
+   "trackName": "Get Lucky",
+   "artistName": "Daft Punk, Pharrell Williams & Nile Rodgers",
+   "collectionName": "Random Access Memories",
+   "collectionArtistName": "Daft Punk",
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/e8/43/5f/e8435ffa-b6b9-b171-40ab-4ff3959ab661/886443919266.jpg/100x100bb.jpg",
+   "releaseDate": "2013-04-19T07:00:00Z",
+   "primaryGenreName": "Pop",
+   "trackNumber": 8,
+   "trackTimeMillis": 369629,
+   "kind": "song"
+  },
+  {
+   "trackId": 664332744,
+   "trackName": "Get Lucky (feat. Pharrell Williams & Nile Rodgers) [Daft Punk Remix]",
+   "artistName": "Daft Punk",
+   "collectionName": "Get Lucky (feat. Pharrell Williams & Nile Rodgers) [Daft Punk Remix]",
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music/v4/ba/58/0c/ba580cb1-a7e2-4771-e1a9-244f32ba15a4/886444079006.jpg/100x100bb.jpg",
+   "releaseDate": "2013-07-03T07:00:00Z",
+   "primaryGenreName": "Pop",
+   "trackNumber": 1,
+   "trackTimeMillis": 632694,
+   "kind": "song"
+  },
+  {
+   "trackId": 1708115310,
+   "trackName": "Get Lucky (Drumless Edition) (feat. Pharrell Williams and Nile Rodgers)",
+   "artistName": "Daft Punk, Pharrell Williams & Nile Rodgers",
+   "collectionName": "Random Access Memories (Drumless Edition)",
+   "collectionArtistName": "Daft Punk",
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/c8/6d/11/c86d1183-9e36-fc2f-6490-80568ed056e0/196871342049.jpg/100x100bb.jpg",
+   "releaseDate": "2023-11-17T12:00:00Z",
+   "primaryGenreName": "Dance",
+   "trackNumber": 8,
+   "trackTimeMillis": 369747,
+   "kind": "song"
+  }
+ ]
+}

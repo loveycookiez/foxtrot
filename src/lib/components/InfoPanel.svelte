@@ -6,6 +6,8 @@
   import { nav } from '../stores/router.svelte'
   import { fmtTime, fmtSize, fmtDate } from '../util/format'
   import { showInExplorer } from '../actions'
+  import TrackFiles from './TrackFiles.svelte'
+  import MatchStatus from './MatchStatus.svelte'
   import { Info, Pencil, FolderOpen } from '@lucide/svelte'
 
   const t = $derived(p.current)
@@ -13,7 +15,7 @@
     ['Album', t.album], ['Album artist', t.albumArtist], ['Genre', t.genre], ['Year', t.year], ['Track', t.trackNo],
     ['Duration', fmtTime(t.durationMs)], ['Format', t.format.toUpperCase() + (t.bitrateKbps ? ` · ${t.bitrateKbps} kbps` : '')],
     ['Size', fmtSize(t.fileSize)], ['Loudness', t.loudnessLufs != null ? t.loudnessLufs.toFixed(1) + ' LUFS' : null],
-    ['Source', t.source], ['Plays', t.playCount], ['Skips', t.skipCount], ['Added', fmtDate(t.addedAt)],
+    ['Source', t.source === 'local' ? 'Your music folders' : t.source], ['Files', t.fileCount > 1 ? t.fileCount + ' copies' : null], ['Plays', t.playCount], ['Skips', t.skipCount], ['Added', fmtDate(t.addedAt)],
   ] as [string, string | number | null][]).filter((r) => r[1] !== null && r[1] !== '') : [])
 </script>
 
@@ -31,7 +33,8 @@
     <dl>
       {#each rows as [k, v]}<dt>{k}</dt><dd class="ellip" title={String(v)}>{v}</dd>{/each}
     </dl>
-    <div class="path dim" title={t.path}>{t.path}</div>
+    <MatchStatus track={t} />
+    {#if t.fileCount > 1 || t.source === 'local'}<TrackFiles track={t} />{:else}<div class="path dim" title={t.path}>{t.path}</div>{/if}
   {/if}
 </div>
 

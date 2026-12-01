@@ -9,6 +9,7 @@ export const defaultSettings: Settings = {
   eqEnabled: false, eqBands: Array(10).fill(0), eqPreampDb: 0, eqPreset: 'Flat', outputDevice: null, resumeOnStart: true,
   fadeOnPauseMs: 150, lyricsAutoFetch: true, lyricsProviders: ['lrclib', 'netease', 'kugou', 'youtube'], discordPresence: false, discordClientId: '', mediaControls: true, closeToTray: false,
   notifyOnTrackChange: false, bridgeEnabled: true, bridgePort: 47823, bridgeToken: '', theme: 'dark', accentColor: 'auto', compactMode: false, uiLayout: null,
+  libraryFolders: [], scanOnStartup: true, watchLibraryFolders: true, matchOnline: true, groupDuplicates: true, checkUpdates: true, showChangelog: true,
 }
 
 class SettingsStore {

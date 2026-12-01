@@ -2,6 +2,7 @@
 //! resampler -> interleaved stereo at the output device rate.
 
 use std::fs::File;
+use super::ffdec::{self, FfDecoder};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -39,7 +40,7 @@ pub enum Fill {
     Eof,
 }
 
-pub struct TrackDecoder {
+struct NativeDecoder {
     path: PathBuf,
     format: Box<dyn FormatReader>,
     decoder: Box<dyn AudioDecoder>,
@@ -65,7 +66,7 @@ pub struct TrackDecoder {
     pub duration_ms: Option<u64>,
 }
 
-impl TrackDecoder {
+impl NativeDecoder {
     pub fn open(path: &Path, out_rate: u32) -> Result<Self, String> {
         let file = File::open(path).map_err(|e| format!("cannot open file: {e}"))?;
         let mss = MediaSourceStream::new(Box::new(file), Default::default());
@@ -362,6 +363,110 @@ impl TrackDecoder {
         }
         Ok(())
     }
+}
+
+
+enum Inner {
+    Native(Box<NativeDecoder>),
+    Ff(Box<FfDecoder>),
+}
+
+/// Decoder used by the engine: symphonia first, ffmpeg when symphonia cannot open the file or
+/// cannot decode anything from it.
+pub struct TrackDecoder {
+    inner: Inner,
+    path: PathBuf,
+    out_rate: u32,
+    /// Position of the last (re)start, used when switching to ffmpeg mid-open.
+    start_ms: u64,
+    produced: bool,
+    pub duration_ms: Option<u64>,
+}
+
+impl TrackDecoder {
+    pub fn open(path: &Path, out_rate: u32) -> Result<Self, String> {
+        match NativeDecoder::open(path, out_rate) {
+            Ok(d) => {
+                let duration_ms = d.duration_ms;
+                Ok(Self {
+                    inner: Inner::Native(Box::new(d)),
+                    path: path.to_path_buf(),
+                    out_rate: out_rate.max(1),
+                    start_ms: 0,
+                    produced: false,
+                    duration_ms,
+                })
+            }
+            Err(native_err) => {
+                if ffdec::ffmpeg_exe().is_none() {
+                    // Be explicit when the user needs ffmpeg; keep the native error for
+                    // genuinely unreadable files.
+                    if crate::library::scan::formats::needs_ffmpeg(path) || native_err.starts_with("unsupported") {
+                        return Err(ffdec::missing_msg(path));
+                    }
+                    return Err(native_err);
+                }
+                let ff = FfDecoder::open(path, out_rate, 0).map_err(|e| {
+                    log::warn!("native decode failed ({native_err}); ffmpeg fallback failed: {e}");
+                    if e.starts_with("unsupported") { native_err.clone() } else { e }
+                })?;
+                let duration_ms = ff.duration_ms;
+                Ok(Self {
+                    inner: Inner::Ff(Box::new(ff)),
+                    path: path.to_path_buf(),
+                    out_rate: out_rate.max(1),
+                    start_ms: 0,
+                    produced: false,
+                    duration_ms,
+                })
+            }
+        }
+    }
+
+    /// True when this file is being decoded through ffmpeg.
+    pub fn is_fallback(&self) -> bool {
+        matches!(self.inner, Inner::Ff(_))
+    }
+
+    pub fn fill(&mut self, out: &mut Vec<f32>) -> Result<Fill, String> {
+        let before = out.len();
+        let r = match &mut self.inner {
+            Inner::Ff(f) => f.fill(out).map(|more| if more { Fill::Data } else { Fill::Eof }),
+            Inner::Native(n) => {
+                let r = n.fill(out);
+                let failed = match &r {
+                    Err(_) => true,
+                    Ok(Fill::Eof) => true,
+                    Ok(Fill::Data) => false,
+                };
+                if failed && !self.produced && out.len() == before {
+                    // Nothing decodable natively (e.g. HE-AAC, unsupported profile): try ffmpeg.
+                    if let Ok(ff) = FfDecoder::open(&self.path, self.out_rate, self.start_ms) {
+                        log::info!("falling back to ffmpeg for {}", self.path.display());
+                        if self.duration_ms.is_none() {
+                            self.duration_ms = ff.duration_ms;
+                        }
+                        self.inner = Inner::Ff(Box::new(ff));
+                        return Ok(Fill::Data);
+                    }
+                }
+                r
+            }
+        };
+        if out.len() > before {
+            self.produced = true;
+        }
+        r
+    }
+
+    pub fn seek(&mut self, ms: u64) -> Result<(), String> {
+        self.start_ms = ms;
+        self.produced = false;
+        match &mut self.inner {
+            Inner::Native(n) => n.seek(ms),
+            Inner::Ff(f) => f.seek(ms),
+        }
+    }
 
     pub fn out_rate(&self) -> u32 {
         self.out_rate
@@ -433,5 +538,133 @@ mod tests {
             eprintln!("ok: {name}");
         }
         assert!(checked > 0, "no files checked");
+    }
+
+    const FIXTURES: &str = r"C:\Users\Kasutaja\AppData\Local\Temp\claude\1aed6b09613fb755\b43851f3-48f4-44c4-b9ab-09c1113b8705\scratchpad\fixtures";
+
+    fn fixture_files() -> Vec<PathBuf> {
+        fn walk(d: &Path, out: &mut Vec<PathBuf>) {
+            let Ok(rd) = std::fs::read_dir(d) else { return };
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, out);
+                } else if crate::library::scan::formats::is_audio(&p) {
+                    out.push(p);
+                }
+            }
+        }
+        let mut v = Vec::new();
+        walk(Path::new(FIXTURES), &mut v);
+        v.sort();
+        v
+    }
+
+    fn use_local_ffmpeg() -> bool {
+        let p = PathBuf::from(std::env::var("APPDATA").unwrap_or_default())
+            .join("app.foxtrot.player")
+            .join("tools")
+            .join("ffmpeg.exe");
+        ffdec::set_ffmpeg_path(p.clone());
+        p.is_file()
+    }
+
+    fn check_tone(name: &str, rate: u32, d: &mut TrackDecoder) {
+        let hz = if name.contains("embedded") { 330.0 } else { 440.0 };
+        let pcm = decode_all(d);
+        let secs = pcm.len() as f64 / 2.0 / rate as f64;
+        assert!((secs - 6.0).abs() < 0.15, "{name}@{rate}: {secs}s");
+        let left: Vec<f32> = pcm.chunks_exact(2).map(|f| f[0]).collect();
+        let est = zero_crossings(&left) as f64 / secs;
+        assert!((est - hz).abs() < hz * 0.03, "{name}@{rate}: freq {est}");
+        assert!(left.iter().any(|v| v.abs() > 0.05), "{name}: silent");
+        d.seek(2500).unwrap_or_else(|e| panic!("{name}: seek {e}"));
+        let rest = decode_all(d);
+        let secs = rest.len() as f64 / 2.0 / rate as f64;
+        assert!((secs - 3.5).abs() < 0.2, "{name}@{rate}: after seek {secs}s");
+        let est = zero_crossings(&rest.chunks_exact(2).map(|f| f[0]).collect::<Vec<_>>()) as f64 / secs;
+        assert!((est - hz).abs() < hz * 0.04, "{name}@{rate}: seek freq {est}");
+    }
+
+    /// Needs the scratchpad fixtures (and a local ffmpeg for wma/wv): `-- --ignored`.
+    #[test]
+    #[ignore]
+    fn decodes_all_fixtures() {
+        let files = fixture_files();
+        if files.is_empty() {
+            eprintln!("fixtures absent; skipping");
+            return;
+        }
+        let ff = use_local_ffmpeg();
+        for p in files {
+            let name = p.file_name().unwrap().to_string_lossy().to_string();
+            if name.contains("Untagged") || name.contains("duplicate") {
+                continue; // copies of the same tone, covered by the others
+            }
+            let needs = crate::library::scan::formats::needs_ffmpeg(&p);
+            if needs && !ff {
+                eprintln!("skip {name}: no ffmpeg");
+                continue;
+            }
+            for rate in [48000u32, 44100] {
+                let mut d = TrackDecoder::open(&p, rate).unwrap_or_else(|e| panic!("{name}: {e}"));
+                assert_eq!(d.is_fallback(), needs, "{name}: unexpected backend");
+                check_tone(&name, rate, &mut d);
+            }
+            eprintln!("ok: {name}");
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn ffmpeg_fallback_forced_and_cleanup() {
+        if !use_local_ffmpeg() || fixture_files().is_empty() {
+            return;
+        }
+        let p = PathBuf::from(FIXTURES).join("Artist A").join("Album X").join("01 tone.mp3");
+        let mut ff = FfDecoder::open(&p, 48000, 0).unwrap();
+        let mut out = Vec::new();
+        while out.len() < 48000 {
+            ff.fill(&mut out).unwrap();
+        }
+        ff.seek(3000).unwrap();
+        let mut rest = Vec::new();
+        while ff.fill(&mut rest).unwrap() {}
+        let secs = rest.len() as f64 / 2.0 / 48000.0;
+        assert!((secs - 3.0).abs() < 0.1, "{secs}");
+        // Drop mid-stream: no ffmpeg left behind.
+        let before = ffmpeg_count();
+        let mut a = FfDecoder::open(&p, 48000, 0).unwrap();
+        let mut b = Vec::new();
+        a.fill(&mut b).unwrap();
+        drop(a);
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(ffmpeg_count() <= before, "orphaned ffmpeg");
+    }
+
+    fn ffmpeg_count() -> usize {
+        let o = std::process::Command::new("tasklist").args(["/FI", "IMAGENAME eq ffmpeg.exe", "/NH"]).output().unwrap();
+        String::from_utf8_lossy(&o.stdout).matches("ffmpeg.exe").count()
+    }
+
+    #[test]
+    fn corrupt_file_errors_cleanly() {
+        let dir = std::env::temp_dir().join("foxtrot_corrupt_test");
+        std::fs::create_dir_all(&dir).unwrap();
+        for ext in ["mp3", "flac", "wma", "m4a"] {
+            let p = dir.join(format!("bad.{ext}"));
+            std::fs::write(&p, vec![0x42u8; 5000]).unwrap();
+            let r = TrackDecoder::open(&p, 48000);
+            if let Ok(mut d) = r {
+                let mut out = Vec::new();
+                for _ in 0..10000 {
+                    match d.fill(&mut out) {
+                        Ok(Fill::Eof) | Err(_) => break,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -10,6 +10,7 @@ pub mod integrations;
 pub mod library;
 pub mod models;
 pub mod state;
+pub mod updater;
 
 use std::sync::Arc;
 
@@ -42,12 +43,14 @@ fn build_paths(app: &AppHandle) -> anyhow::Result<Paths> {
         .audio_dir()
         .or_else(|_| app.path().home_dir().map(|h| h.join("Music")))?;
     let default_music_dir = music.join("Foxtrot");
+    let user_music_dir = music.clone();
     let p = Paths {
         db_file: app_data.join("library.db"),
         covers_dir: app_data.join("covers"),
         tools_dir: app_data.join("tools"),
         temp_dir: app_data.join("tmp"),
         default_music_dir,
+        user_music_dir,
         app_data,
     };
     for d in [&p.app_data, &p.covers_dir, &p.tools_dir, &p.temp_dir] {
@@ -124,6 +127,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_log::Builder::default()
                 .level(if cfg!(debug_assertions) { log::LevelFilter::Debug } else { log::LevelFilter::Info })
@@ -135,6 +139,9 @@ pub fn run() {
             let handle = app.handle().clone();
             let paths = build_paths(&handle)?;
             let db = db::Db::open(&paths.db_file)?;
+            // Before settings::load, so a library from a version without version tracking is
+            // still recognised as an update (settings are written to kv on first load).
+            updater::record_launch(&db);
             let settings = library::settings::load(&db, &paths)?;
             std::fs::create_dir_all(&settings.music_dir).ok();
             allow_asset_dirs(&handle, &paths, &settings.music_dir);
@@ -146,6 +153,8 @@ pub fn run() {
             integrations::init(&handle);
             bridge::start(&handle);
             library::watcher::start(&handle);
+            library::scan::init(&handle);
+            updater::init(&handle);
             setup_tray(&handle)?;
             Ok(())
         })
@@ -207,6 +216,15 @@ pub fn run() {
             commands::library::library_list_albums,
             commands::library::library_set_cover,
             commands::library::library_find_missing,
+            commands::scan::library_scan,
+            commands::scan::library_scan_status,
+            commands::scan::library_track_files,
+            commands::scan::library_set_primary_file,
+            commands::scan::library_split_file,
+            commands::scan::library_merge_tracks,
+            commands::matching::library_match_candidates,
+            commands::matching::library_apply_match,
+            commands::matching::library_rematch,
             // playlists
             commands::playlists::playlist_list,
             commands::playlists::playlist_get,
@@ -244,6 +262,12 @@ pub fn run() {
             commands::settings::settings_get,
             commands::settings::settings_update,
             commands::settings::app_paths,
+            // updates (check + notify; install only on user action)
+            commands::updates::updates_status,
+            commands::updates::updates_check,
+            commands::updates::updates_install,
+            commands::updates::updates_skip,
+            commands::updates::app_version_info,
             bridge::bridge_status,
             bridge::bridge_regenerate_token,
             // downloads

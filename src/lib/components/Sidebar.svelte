@@ -9,9 +9,10 @@
   import { playlistsStore } from '../stores/playlists.svelte'
   import { dl } from '../stores/downloads.svelte'
   import { ui } from '../stores/ui.svelte'
+  import { updates } from '../stores/updates.svelte'
   import { playlistMenu, importPlaylist } from '../playlistActions'
   import { addToPlaylistById } from '../actions'
-  import { Home, Search, Compass, Library, Download, BarChart3, Settings, Plus, GripVertical, FileUp, ListMusic } from '@lucide/svelte'
+  import { Home, Search, Compass, Library, Download, BarChart3, Settings, Plus, GripVertical, FileUp, ListMusic, ArrowUpCircle, X } from '@lucide/svelte'
   import type { Component } from 'svelte'
 
   const ICONS: Record<string, Component<any>> = { home: Home, search: Search, discover: Compass, library: Library, downloads: Download, stats: BarChart3, settings: Settings }
@@ -162,12 +163,25 @@
       </section>
     {/each}
   </div>
+  {#if updates.showNotice && updates.available}
+    <div class="upd" class:col={collapsed}>
+      <button class="ub" onclick={() => (ui.updateModal = true)} title="Update available: {updates.available.version}">
+        <ArrowUpCircle size={15} />
+        {#if !collapsed}<span class="ellip">Update available · {updates.available.version}</span>{/if}
+      </button>
+      {#if !collapsed}<button class="icon-btn sm" onclick={() => updates.later()} title="Later" aria-label="Hide until next launch"><X size={13} /></button>{/if}
+    </div>
+  {/if}
   {#if !collapsed}
     <Resizer side={right ? 'left' : 'right'} onstart={() => (w0 = layout.d.sidebarWidth)} onmove={(dx) => layout.set({ sidebarWidth: Math.max(200, Math.min(420, w0 + (right ? -dx : dx))) })} />
   {/if}
 </aside>
 
 <style>
+  .upd { flex: none; display: flex; align-items: center; gap: 2px; margin: 0 10px 10px; padding: 2px 4px 2px 2px; border-radius: var(--radius); color: var(--text-3); font-size: 12px; }
+  .upd.col { justify-content: center; margin: 0 6px 10px; }
+  .ub { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--radius); color: inherit; text-align: left; }
+  .ub:hover { background: var(--hover); color: var(--text-2); }
   .side { position: relative; flex: none; background: var(--sidebar-bg); backdrop-filter: blur(var(--blur)); border-right: var(--border-w) solid var(--sidebar-border); display: flex; flex-direction: column; min-height: 0; transition: width 160ms var(--ease); }
   .scroll { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 10px 10px 16px; }
   .side.right { border-right: 0; border-left: var(--border-w) solid var(--sidebar-border); }

@@ -1,4 +1,4 @@
-import { Play, ListPlus, ListStart, ListMusic, Radio, Heart, Pencil, FolderOpen, Trash2, Plus, Minus } from '@lucide/svelte'
+import { Play, Merge, Globe, Search, ListPlus, ListStart, ListMusic, Radio, Heart, Pencil, FolderOpen, Trash2, Plus, Minus } from '@lucide/svelte'
 import { library, radio, playlists as plApi, isTauri } from './api'
 import type { Track } from './api'
 import { playerStore } from './stores/player.svelte'
@@ -21,12 +21,32 @@ export async function toggleFavorite(t: Track) {
   await lib.setFavorite(t, v)
 }
 
-export async function showInExplorer(t: Track) {
-  if (!isTauri) { toasts.info('Available in the desktop app: ' + t.path); return }
+export async function showPathInExplorer(path: string) {
+  if (!isTauri) { toasts.info('Available in the desktop app: ' + path); return }
   try {
     const { revealItemInDir } = await import('@tauri-apps/plugin-opener')
-    await revealItemInDir(t.path)
+    await revealItemInDir(path)
   } catch (e) { toasts.error('Could not open Explorer: ' + String(e)) }
+}
+
+export const showInExplorer = (t: Track) => showPathInExplorer(t.path)
+
+/** Merge several tracks into one song with several files (the first one is kept). */
+export async function mergeTracks(tracks: Track[]) {
+  if (tracks.length < 2) return
+  const r = await ui.confirm({
+    title: 'Merge into one song?',
+    message: `${tracks.length} songs will become one song with several files. "${tracks[0].title}" keeps its info. No file is changed.`,
+    confirmLabel: 'Merge',
+  })
+  if (!r.ok) return
+  const t = await guard(library.mergeTracks(tracks[0].id, tracks.slice(1).map((x) => x.id)), 'Merge')
+  if (t) { toasts.success('Merged into one song'); void lib.load(); void playlistsStore.load() }
+}
+
+export async function rematchTracks(tracks: Track[]) {
+  const ok = await guard(library.rematch(tracks.map((t) => t.id)).then(() => true), 'Match')
+  if (ok) { toasts.info('Matching again in the background'); void lib.load() }
 }
 
 export async function deleteTracks(tracks: Track[]) {
@@ -82,6 +102,9 @@ export function trackMenu(
     items.push({ label: 'Edit info…', icon: Pencil, action: () => (ui.tagEditor = one) })
     items.push({ label: 'Show in Explorer', icon: FolderOpen, action: () => void showInExplorer(one) })
   }
+  if (tracks.length > 1) items.push({ label: 'Merge into one song', icon: Merge, action: () => void mergeTracks(tracks) })
+  if (one?.source === 'local') items.push({ label: 'Find online match…', icon: Search, action: () => (ui.matchTrack = one) })
+  if (tracks.every((t) => t.source === 'local')) items.push({ label: 'Match online again', icon: Globe, action: () => void rematchTracks(tracks) })
   const extra = slots.trackMenuItems(tracks)
   if (extra.length) items.push({ sep: true }, ...extra)
   items.push({ sep: true })

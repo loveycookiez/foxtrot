@@ -57,6 +57,15 @@ export const library = {
   listAlbums: (artist: string | null = null) => call<T.AlbumSummary[]>('library_list_albums', { artist }),
   setCover: (id: number, source: string) => call<T.Track>('library_set_cover', { id, source }),
   findMissing: () => call<number[]>('library_find_missing'),
+  scan: (full = false) => call<T.ScanStatus>('library_scan', { full }),
+  scanStatus: () => call<T.ScanStatus>('library_scan_status'),
+  trackFiles: (trackId: number) => call<T.TrackFile[]>('library_track_files', { trackId }),
+  setPrimaryFile: (trackId: number, fileId: number) => call<T.Track>('library_set_primary_file', { trackId, fileId }),
+  splitFile: (fileId: number) => call<T.Track>('library_split_file', { fileId }),
+  mergeTracks: (targetId: number, otherIds: number[]) => call<T.Track>('library_merge_tracks', { targetId, otherIds }),
+  matchCandidates: (trackId: number, query: string | null = null) => call<T.OnlineMatch[]>('library_match_candidates', { trackId, query }),
+  applyMatch: (trackId: number, candidate: T.OnlineMatch | null) => call<T.Track>('library_apply_match', { trackId, candidate }),
+  rematch: (trackIds: number[]) => call<void>('library_rematch', { trackIds }),
 }
 
 // ---- playlists
@@ -122,6 +131,14 @@ export const downloads = {
 }
 
 // ---- settings / window
+export const updatesApi = {
+  status: () => call<T.UpdateStatus>('updates_status'),
+  check: () => call<T.UpdateStatus>('updates_check'),
+  install: () => call<void>('updates_install'),
+  skip: (version: string | null) => call<T.UpdateStatus>('updates_skip', { version }),
+  versionInfo: () => call<T.VersionInfo>('app_version_info'),
+}
+
 export const settingsApi = {
   get: () => call<T.Settings>('settings_get'),
   update: (settings: T.Settings) => call<T.Settings>('settings_update', { settings }),
@@ -173,6 +190,8 @@ export type EventMap = {
   'download:job': T.DownloadJob
   'tools:progress': T.ToolsProgress
   'library:changed': { trackIds: number[] }
+  'library:scan': T.ScanStatus
+  'updates:status': T.UpdateStatus
   'playlists:changed': null
   'library:missing': { count: number; reason: 'music-dir-unavailable' | 'mass-missing' }
   'library:removed-missing': { count: number; titles: string[] }

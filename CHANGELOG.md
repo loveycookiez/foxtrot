@@ -1,0 +1,26 @@
+# Changelog
+
+Shown inside Foxtrot once after an update (Settings → About shows it any time).
+Format: `## <version> - <YYYY-MM-DD>`, optional `### <group>` headings, and `- ` bullets.
+The release script uses the newest section as the update's release notes.
+
+## 0.2.0 - 2026-12-01
+
+### New
+- Your existing music shows up. Foxtrot scans your Music folder and all its subfolders, and keeps watching for new songs.
+- Add more music folders in Settings → Library, such as a second drive or a NAS folder.
+- Copies of the same song are shown as one song. The best-quality copy plays, and the song's info panel lets you pick another copy or split one out.
+- Scanned songs are matched online (Deezer, iTunes) to fill in a missing album, year, genre, track number or cover. Songs without a confident match are left as they are, and "Find match…" lets you choose one yourself.
+- More formats: MP3, FLAC, M4A (AAC and ALAC), OGG, Opus, WAV, AIFF, WebM and more play straight away. WMA, APE, WavPack, Musepack and others play when ffmpeg is installed.
+- Update checks. Foxtrot quietly checks for a new version when it starts and every 12 hours, and shows a small notice when one is out. Nothing is installed until you click Update. You can turn checks off in Settings → About.
+- This changelog, shown once after each update.
+
+### Good to know
+- Your music files are never changed. Editing the tags or cover of a scanned song only changes Foxtrot's library.
+- OneDrive files that are only stored online are skipped, so scanning doesn't download them.
+- A disconnected drive never causes songs to be removed from your library.
+- Moving or renaming songs in File Explorer, even while Foxtrot is closed, keeps their likes, play counts and history.
+
+## 0.1.0 - 2026-11-30
+
+- First release: local music player and downloader for Windows.

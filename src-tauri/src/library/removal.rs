@@ -15,10 +15,9 @@ pub struct Removed {
     pub failed: Vec<String>,
 }
 
-/// Takes the tracks out of the player first (so it releases their files; Windows locks open
-/// files), deletes them from the DB (and optionally from disk), then emits `library:changed`
-/// and `playlists:changed`. Blocking: call from a blocking context, never while holding the Db.
-pub fn remove_tracks(app: &AppHandle, ids: &[TrackId], delete_files: bool) -> AppResult<Removed> {
+/// Takes tracks out of the player (stops them when current, drops them from the queue) so the
+/// player releases their files. Windows locks open files.
+pub fn detach_from_player(app: &AppHandle, ids: &[TrackId]) {
     let state = app.state::<AppState>();
     let ps = state.player.state();
     let current_deleted = ps.current.as_ref().is_some_and(|t| ids.contains(&t.id));
@@ -32,6 +31,14 @@ pub fn remove_tracks(app: &AppHandle, ids: &[TrackId], delete_files: bool) -> Ap
         state.player.queue_remove(i);
     }
     state.player.forget_tracks(ids.to_vec());
+}
+
+/// Takes the tracks out of the player first (so it releases their files; Windows locks open
+/// files), deletes them from the DB (and optionally from disk), then emits `library:changed`
+/// and `playlists:changed`. Blocking: call from a blocking context, never while holding the Db.
+pub fn remove_tracks(app: &AppHandle, ids: &[TrackId], delete_files: bool) -> AppResult<Removed> {
+    let state = app.state::<AppState>();
+    detach_from_player(app, ids);
 
     let titles: Vec<(TrackId, String)> =
         tracks::get_many(&state.db, ids)?.into_iter().map(|t| (t.id, t.title)).collect();
@@ -69,21 +76,60 @@ pub fn music_dir_ok(dir: &str) -> bool {
     !dir.is_empty() && std::fs::read_dir(dir).is_ok()
 }
 
+/// Can we tell whether `path` is really gone? True when the library folder holding it is
+/// reachable (an unplugged drive or offline share must never cause removals). Paths outside
+/// every library folder count as reachable while their drive exists.
+pub fn path_reachable(roots: &[std::path::PathBuf], path: &str) -> bool {
+    use crate::library::scan::walk;
+    if let Some(i) = walk::root_of(roots, path) {
+        return music_dir_ok(&roots[i].to_string_lossy());
+    }
+    let mut anchor = std::path::PathBuf::new();
+    for c in std::path::Path::new(path).components() {
+        match c {
+            std::path::Component::Prefix(_) | std::path::Component::RootDir => anchor.push(c.as_os_str()),
+            _ => break,
+        }
+    }
+    !anchor.as_os_str().is_empty() && anchor.exists()
+}
+
 /// Applies the guard to `missing` ids and either removes them (emitting
-/// `library:removed-missing`) or emits `library:missing` for the UI to ask.
-pub fn remove_or_ask(app: &AppHandle, missing: Vec<TrackId>, extra_pending: usize) {
+/// `library:removed-missing`) or emits `library:missing` for the UI to ask. Tracks whose
+/// folder is unreachable are never removed. Returns how many tracks were removed.
+/// `total_before`: size of the library before the current scan/import added anything. The
+/// mass-missing guard compares against it, so freshly added copies of moved files cannot
+/// dilute the share of missing tracks. `None` uses the current track count.
+pub fn remove_or_ask(app: &AppHandle, missing: Vec<TrackId>, extra_pending: usize, total_before: Option<usize>) -> usize {
     if missing.is_empty() {
-        return;
+        return 0;
     }
     let state = app.state::<AppState>();
-    let dir = state.settings.read().music_dir.clone();
-    let total = state.db.with(|c| Ok(c.query_row("SELECT COUNT(*) FROM tracks", [], |r| r.get::<_, i64>(0))?)).unwrap_or(0) as usize;
-    match guard(music_dir_ok(&dir), total, missing.len() + extra_pending) {
+    let roots = {
+        let s = state.settings.read();
+        crate::library::scan::walk::effective_roots(&s.library_folders, &s.music_dir)
+    };
+    let current = state.db.with(|c| Ok(c.query_row("SELECT COUNT(*) FROM tracks", [], |r| r.get::<_, i64>(0))?)).unwrap_or(0) as usize;
+    let total = total_before.map_or(current, |b| b.max(missing.len()));
+    let paths: Vec<(TrackId, String)> = tracks::get_many(&state.db, &missing)
+        .map(|v| v.into_iter().map(|t| (t.id, t.path)).collect())
+        .unwrap_or_default();
+    let (reachable, held): (Vec<_>, Vec<_>) = paths.into_iter().partition(|(_, p)| path_reachable(&roots, p));
+    if !held.is_empty() {
+        log::warn!("{} missing tracks held back (folder unavailable)", held.len());
+        let _ = app.emit("library:missing", serde_json::json!({ "count": held.len(), "reason": "music-dir-unavailable" }));
+    }
+    let ids: Vec<TrackId> = reachable.into_iter().map(|(i, _)| i).collect();
+    if ids.is_empty() {
+        return 0;
+    }
+    match guard(true, total, ids.len() + extra_pending) {
         Guard::Hold(reason) => {
-            log::warn!("{} missing tracks held back ({reason})", missing.len());
-            let _ = app.emit("library:missing", serde_json::json!({ "count": missing.len(), "reason": reason }));
+            log::warn!("{} missing tracks held back ({reason})", ids.len());
+            let _ = app.emit("library:missing", serde_json::json!({ "count": ids.len(), "reason": reason }));
+            0
         }
-        Guard::Remove => match remove_tracks(app, &missing, false) {
+        Guard::Remove => match remove_tracks(app, &ids, false) {
             Ok(r) if !r.ids.is_empty() => {
                 log::info!("removed {} tracks whose files are gone", r.ids.len());
                 let first: Vec<&String> = r.titles.iter().take(3).collect();
@@ -91,9 +137,13 @@ pub fn remove_or_ask(app: &AppHandle, missing: Vec<TrackId>, extra_pending: usiz
                     "library:removed-missing",
                     serde_json::json!({ "count": r.ids.len(), "titles": first }),
                 );
+                r.ids.len()
             }
-            Ok(_) => {}
-            Err(e) => log::warn!("removing missing tracks failed: {e}"),
+            Ok(_) => 0,
+            Err(e) => {
+                log::warn!("removing missing tracks failed: {e}");
+                0
+            }
         },
     }
 }
@@ -112,6 +162,14 @@ mod tests {
         assert_eq!(guard(true, 4, 4), Guard::Remove);
         assert_eq!(guard(true, 5, 3), Guard::Hold("mass-missing"));
         assert_eq!(guard(true, 5, 2), Guard::Remove);
+    }
+
+    #[test]
+    fn reachability_is_per_root() {
+        let tmp = std::env::temp_dir();
+        let roots = vec![tmp.clone(), std::path::PathBuf::from("Z:/unplugged/Music")];
+        assert!(path_reachable(&roots, &tmp.join("x/gone.mp3").to_string_lossy()));
+        assert!(!path_reachable(&roots, "Z:/unplugged/Music/a/b.mp3"));
     }
 
     #[test]

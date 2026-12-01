@@ -21,6 +21,8 @@ pub struct Paths {
     pub temp_dir: PathBuf,
     /// Default music dir (<User Music>/Foxtrot), used when settings.music_dir is empty.
     pub default_music_dir: PathBuf,
+    /// The Windows Music folder (FOLDERID_Music), the default library folder to scan.
+    pub user_music_dir: PathBuf,
 }
 
 pub type SharedSettings = Arc<RwLock<Settings>>;

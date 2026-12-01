@@ -26,13 +26,15 @@
   import { lib } from './lib/stores/library.svelte'
   import { playlistsStore } from './lib/stores/playlists.svelte'
   import { dl } from './lib/stores/downloads.svelte'
+  import { scan } from './lib/stores/scan.svelte'
+  import { updates } from './lib/stores/updates.svelte'
   import { layout } from './lib/stores/layout.svelte'
   import { router, nav } from './lib/stores/router.svelte'
   import { ui } from './lib/stores/ui.svelte'
   import { windowLabel } from './lib/util/win'
   import { toggleFavorite } from './lib/actions'
   import { setFullscreen, toggleFullscreen, fsToggles, getFsStyle } from './lib/fullscreen'
-  import { isTauri } from './lib/api'
+  import { isTauri, updatesApi } from './lib/api'
   import { startThemeManager, themeManager } from './lib/themes/manager.svelte'
   import { getTheme } from './lib/themes/registry'
   import { applyLayout } from './lib/layouts/registry'
@@ -51,10 +53,30 @@
   onMount(() => {
     void settings.init()
     void p.init()
-    if (isMain) { void lib.init(); void playlistsStore.init(); void dl.init() }
+    if (isMain) { void lib.init(); void playlistsStore.init(); void dl.init(); void scan.init(); void updates.init() }
     if (!isTauri && isMain) applyQaParams()
-    if (isMain) maybeShowWhatsNew()
+    if (isMain) void startupDialogs()
   })
+
+  let changelogCurrent = $state<string | null>(null)
+  /** After an update (previous launch version differs) show the changelog once; otherwise the usual tour. */
+  async function startupDialogs() {
+    try {
+      const [v] = await Promise.all([updatesApi.versionInfo(), waitFor(() => settings.loaded)])
+      if (v.previous && v.previous !== v.current && settings.value.showChangelog) {
+        changelogCurrent = v.current
+        ui.changelog = { since: v.previous, title: `What's new in Foxtrot ${v.current}` }
+        return
+      }
+    } catch { /* fall through to the tour */ }
+    maybeShowWhatsNew()
+  }
+  function waitFor(cond: () => boolean, ms = 8000) {
+    return new Promise<void>((resolve) => {
+      const t0 = Date.now()
+      const i = setInterval(() => { if (cond() || Date.now() - t0 > ms) { window.clearInterval(i); resolve() } }, 50)
+    })
+  }
 
   /** Bump when a release deserves the tour; each value is shown once per install. */
   const WHATS_NEW = '2'
@@ -131,7 +153,7 @@
     if (ctrl && e.key.toLowerCase() === 'k') { e.preventDefault(); ui.palette = !ui.palette; return }
     if (ctrl && e.shiftKey && e.key.toLowerCase() === 'a' && isMain && !ui.fullscreen) { e.preventDefault(); ui.appearance = !ui.appearance; return }
     if (e.key === 'F11' && isMain) { e.preventDefault(); void toggleFullscreen(); return }
-    const modal = ui.palette || ui.whatsNew || ui.lyricsSearch || ui.shortcuts || ui.tagEditor || ui.smartEditor || ui.reviewJobId || ui.confirmState || ui.promptState || ui.menu
+    const modal = ui.palette || ui.whatsNew || ui.updateModal || ui.changelog || ui.lyricsSearch || ui.shortcuts || ui.tagEditor || ui.matchTrack || ui.smartEditor || ui.reviewJobId || ui.confirmState || ui.promptState || ui.menu
     if (e.key === 'Escape' && ui.fullscreen && !modal) {
       e.preventDefault(); void setFullscreen(false); return
     }
@@ -209,12 +231,15 @@
   <ContextMenu />
   <Dialogs />
   {#if ui.tagEditor}{#await import('./lib/components/TagEditor.svelte') then m}<m.default track={ui.tagEditor} />{/await}{/if}
+  {#if ui.matchTrack}{#await import('./lib/components/MatchModal.svelte') then m}<m.default track={ui.matchTrack!} />{/await}{/if}
   {#if ui.smartEditor}{#await import('./lib/components/SmartEditor.svelte') then m}<m.default id={ui.smartEditor!.id} />{/await}{/if}
   {#if ui.reviewJobId}{#await import('./lib/components/ReviewModal.svelte') then m}<m.default />{/await}{/if}
   {#if ui.fullscreen}<Fullscreen />{/if}
   {#if ui.lyricsSearch}{#await import('./lib/components/LyricsSearch.svelte') then m}<m.default />{/await}{/if}
   {#if ui.palette}<CommandPalette />{/if}
   {#if ui.shortcuts}{#await import('./lib/components/ShortcutsHelp.svelte') then m}<m.default />{/await}{/if}
+  {#if ui.updateModal}{#await import('./lib/components/UpdateModal.svelte') then m}<m.default />{/await}{/if}
+  {#if ui.changelog}{#await import('./lib/components/ChangelogModal.svelte') then m}<m.default since={ui.changelog!.since} title={ui.changelog!.title} current={changelogCurrent} />{/await}{/if}
   {#if ui.whatsNew}{#await import('./lib/components/WhatsNew.svelte') then m}<m.default />{/await}{/if}
 {/if}
 {#if !isOverlay}<Toasts />{/if}

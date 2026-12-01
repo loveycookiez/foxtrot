@@ -27,18 +27,26 @@ pub fn library_get_track(state: S<'_>, id: TrackId) -> AppResult<Track> {
     tracks::get(&state.db, id)
 }
 
-/// Updates DB and rewrites the file's tags (tag failure is logged, DB still updated).
+/// Updates the DB. Downloaded tracks also get their file tags rewritten (failure is logged); tracks
+/// found by the folder scan are database-only: their files are never modified.
 #[tauri::command]
 pub async fn library_update_track(app: AppHandle, state: S<'_>, id: TrackId, patch: TrackPatch) -> AppResult<Track> {
     let db = state.db.clone();
     let t = joined(
         tokio::task::spawn_blocking(move || {
-            let t = tracks::update(&db, id, &patch)?;
+            let t = tracks::update_user(&db, id, &patch)?;
+            if tracks::is_local(&t) {
+                return tracks::get(&db, id);
+            }
             match tracks::write_tags(&t) {
                 Ok(()) => {
                     if let Ok(md) = std::fs::metadata(&t.path) {
                         let _ = db.with(|c| {
                             c.execute("UPDATE tracks SET file_size = ?1 WHERE id = ?2", rusqlite::params![md.len() as i64, id])?;
+                            c.execute(
+                                "UPDATE track_files SET file_size = ?1, mtime_ms = ?2 WHERE path = ?3",
+                                rusqlite::params![md.len() as i64, crate::library::scan::walk::mtime_ms(&md), t.path],
+                            )?;
                             Ok(())
                         });
                     }
@@ -83,7 +91,7 @@ pub fn library_list_albums(state: S<'_>, artist: Option<String>) -> AppResult<Ve
     tracks::albums(&state.db, artist.as_deref())
 }
 
-/// `source` = local image path or http(s) URL. Saves into covers dir, embeds into file.
+/// `source` = local image path or http(s) URL. Saves into the covers dir; embeds into the file only for downloaded tracks (never for scanned ones).
 #[tauri::command]
 pub async fn library_set_cover(app: AppHandle, state: S<'_>, id: TrackId, source: String) -> AppResult<Track> {
     let raw = tracks::load_image_source(&source).await?;

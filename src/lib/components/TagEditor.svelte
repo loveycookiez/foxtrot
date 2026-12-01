@@ -58,6 +58,7 @@
         <label>Year<input class="input" inputmode="numeric" bind:value={f.year} /></label>
         <label>Track #<input class="input" inputmode="numeric" bind:value={f.trackNo} /></label>
       </div>
+      {#if track.source === 'local'}<p class="dim note">Changes are saved in Foxtrot only; the file is not modified.</p>{/if}
       <p class="dim path ellip" title={track.path}>{track.path}</p>
     </form>
   </div>
@@ -75,4 +76,5 @@
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .row3 { display: grid; grid-template-columns: 1fr 80px 80px; gap: 10px; }
   .path { font-size: 11.5px; }
+  .note { font-size: 12px; }
 </style>

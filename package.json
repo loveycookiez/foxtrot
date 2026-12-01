@@ -1,7 +1,7 @@
 {
   "name": "foxtrot",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,8 @@
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
     "tauri": "tauri",
     "app:dev": "tauri dev --no-watch",
-    "app:build": "tauri build --no-bundle"
+    "app:build": "tauri build --no-bundle",
+    "release:build": "node scripts/release.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.1",

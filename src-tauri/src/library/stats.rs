@@ -248,10 +248,10 @@ pub fn history(db: &Db, limit: u32, offset: u32) -> AppResult<Vec<HistoryItem>> 
         let rows = st.query_map(params![limit as i64, offset as i64], |r| {
             Ok(HistoryItem {
                 track: tracks::row_to_track(r)?,
-                played_at: r.get(24)?,
-                listened_ms: r.get::<_, i64>(25)?.max(0) as u64,
-                completed: r.get::<_, i64>(26)? != 0,
-                skipped: r.get::<_, i64>(27)? != 0,
+                played_at: r.get(tracks::N_COLS)?,
+                listened_ms: r.get::<_, i64>(tracks::N_COLS + 1)?.max(0) as u64,
+                completed: r.get::<_, i64>(tracks::N_COLS + 2)? != 0,
+                skipped: r.get::<_, i64>(tracks::N_COLS + 3)? != 0,
             })
         })?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)

@@ -157,6 +157,43 @@ CREATE TABLE kv (
 );
 "#,
     "ALTER TABLE tracks ADD COLUMN cover_url TEXT;",
+    // 3: folder scan, several files per track, online matching.
+    r#"
+ALTER TABLE tracks ADD COLUMN match_status   TEXT NOT NULL DEFAULT '';
+-- 1 = the user edited this local track in the app (DB only); rescans keep those values.
+ALTER TABLE tracks ADD COLUMN user_edited    INTEGER NOT NULL DEFAULT 0;
+-- 1 = the user chose the primary file; automatic best-quality selection leaves it alone.
+ALTER TABLE tracks ADD COLUMN primary_pinned INTEGER NOT NULL DEFAULT 0;
+
+-- Every audio file of every track (the primary one included; tracks.path mirrors it).
+CREATE TABLE track_files (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    track_id     INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    path         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    format       TEXT NOT NULL DEFAULT '',
+    bitrate_kbps INTEGER,
+    sample_rate  INTEGER,
+    bit_depth    INTEGER,
+    duration_ms  INTEGER NOT NULL DEFAULT 0,
+    file_size    INTEGER NOT NULL DEFAULT 0,
+    mtime_ms     INTEGER NOT NULL DEFAULT 0,
+    added_at     INTEGER NOT NULL
+);
+CREATE INDEX idx_tf_track ON track_files(track_id);
+
+-- Online match applied to a local track (one row per matched/attempted track).
+CREATE TABLE track_matches (
+    track_id    INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+    provider_id TEXT,      -- "deezer:123" / "itunes:456"; NULL when no match was applied
+    score       REAL,
+    data        TEXT,      -- JSON MatchCandidate that was applied
+    filled      TEXT,      -- JSON array of track columns that were filled from it
+    matched_at  INTEGER NOT NULL
+);
+
+INSERT OR IGNORE INTO track_files (track_id, path, format, bitrate_kbps, duration_ms, file_size, mtime_ms, added_at)
+    SELECT id, path, format, bitrate_kbps, duration_ms, file_size, 0, added_at FROM tracks;
+"#,
 ];
 
 /// Get a JSON value from the kv table.

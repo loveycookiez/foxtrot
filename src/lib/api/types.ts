@@ -27,6 +27,12 @@ export interface Track {
   fileSize: number
   format: string
   bitrateKbps: number | null
+  /** Number of files grouped into this song (copies). */
+  fileCount: number
+  /** Online match state for scanned songs; empty for downloads. */
+  matchStatus: MatchStatus
+  /** Where the applied online match came from; null when nothing was applied. */
+  matchProvider?: 'deezer' | 'itunes' | null
 }
 
 export interface TrackPatch {
@@ -254,10 +260,17 @@ export interface Settings {
   bridgeEnabled: boolean
   bridgePort: number
   bridgeToken: string
+  checkUpdates: boolean
+  showChangelog: boolean
   theme: 'dark' | 'light' | 'system' | string
   accentColor: string
   compactMode: boolean
   uiLayout: unknown
+  libraryFolders: string[]
+  scanOnStartup: boolean
+  watchLibraryFolders: boolean
+  matchOnline: boolean
+  groupDuplicates: boolean
 }
 
 // ---- recommendations (Discover)
@@ -302,3 +315,79 @@ export interface RecommendationFeed {
   coldStart: boolean
 }
 export type RecFeedbackAction = 'notInterested' | 'dislikeArtist' | 'got' | 'undo'
+
+// ---- app updates (check + notify only; installs only on user action)
+export interface UpdateInfo {
+  version: string
+  currentVersion: string
+  /** Release notes (markdown) from latest.json. */
+  notes: string | null
+  date: string | null
+}
+export interface UpdateStatus {
+  phase: 'idle' | 'checking' | 'downloading' | 'installing'
+  available: UpdateInfo | null
+  skippedVersion: string | null
+  lastCheckAt: number | null
+  lastError: string | null
+  /** 0..1 while downloading. */
+  progress: number
+}
+export interface VersionInfo {
+  current: string
+  /** Version of the previous launch; null on a fresh install. */
+  previous: string | null
+}
+
+// ---- library scan / files / online match
+export type MatchStatus = '' | 'pending' | 'matched' | 'none' | 'manual'
+
+export interface TrackFile {
+  id: number
+  trackId: TrackId
+  path: string
+  format: string
+  bitrateKbps: number | null
+  sampleRate: number | null
+  bitDepth: number | null
+  durationMs: number
+  fileSize: number
+  mtimeMs: number
+  primary: boolean
+  available: boolean
+}
+
+export interface OnlineMatch {
+  /** "deezer:123" or "itunes:456" */
+  id: string
+  title: string
+  artist: string
+  album: string | null
+  albumArtist: string | null
+  genre: string | null
+  year: number | null
+  trackNo: number | null
+  durationMs: number | null
+  isrc: string | null
+  coverUrl: string | null
+  score: number
+}
+
+export interface ScanStatus {
+  phase: 'idle' | 'scanning' | 'matching'
+  filesSeen: number
+  filesProcessed: number
+  added: number
+  updated: number
+  grouped: number
+  removed: number
+  failed: number
+  matchDone: number
+  matchTotal: number
+  matched: number
+  current: string | null
+  unavailableFolders: string[]
+  needsFfmpeg: number
+  skippedCloud: number
+  lastScanAt: number | null
+}

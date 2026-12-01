@@ -34,10 +34,39 @@ for (let i = 1; i <= 360; i++) {
     coverPath: null, coverUrl: null, source: pick(['youtube', 'spotify', 'manual']), sourceUrl: null, isrc: null, loudnessLufs: -9 - rnd() * 6,
     favorite: rnd() > 0.85, playCount: Math.floor(rnd() * 60), skipCount: Math.floor(rnd() * 5),
     lastPlayed: rnd() > 0.3 ? now - Math.floor(rnd() * 14 * 86400000) : null, addedAt: now - Math.floor(rnd() * 90 * 86400000),
-    fileSize: 3_000_000 + Math.floor(rnd() * 6_000_000), format: pick(['opus', 'm4a', 'mp3', 'flac']), bitrateKbps: pick([128, 192, 256, 320]),
+    fileSize: 3_000_000 + Math.floor(rnd() * 6_000_000), format: pick(['opus', 'm4a', 'mp3', 'flac']), bitrateKbps: pick([128, 192, 256, 320]), fileCount: 1, matchStatus: '',
   })
 }
 const byId = (id: number) => tracks.find((t) => t.id === id)!
+
+// ---------- scanned (local) songs, some with several files
+const localTrack = (id: number, title: string, artist: string, album: string | null, o: Partial<T.Track> = {}): T.Track => ({
+  id, title, artist, album, albumArtist: album ? artist : null, genre: null, year: null, trackNo: null, durationMs: 190000 + id * 1000,
+  path: `C:\\Users\\you\\Music\\${artist}\\${title}.flac`, coverPath: null, coverUrl: null, source: 'local', sourceUrl: null, isrc: null, loudnessLufs: null,
+  favorite: false, playCount: 0, skipCount: 0, lastPlayed: null, addedAt: Date.now() - id * 60000, fileSize: 24_000_000, format: 'flac', bitrateKbps: null,
+  fileCount: 1, matchStatus: 'matched', matchProvider: o.matchStatus && o.matchStatus !== 'matched' ? null : 'deezer', ...o,
+})
+tracks.push(
+  localTrack(361, 'Harbor Lights', 'Echo Harbor', 'Night Shift', { year: 2019, genre: 'Electronic', fileCount: 2, sourceUrl: 'https://www.deezer.com/track/1' }),
+  localTrack(362, 'Untitled Demo 3', 'Unknown artist', null, { matchStatus: 'none', format: 'mp3', bitrateKbps: 192, fileSize: 4_500_000, path: 'C:\\Users\\you\\Music\\Untitled Demo 3.mp3' }),
+  localTrack(363, 'Glass Garden', 'Juno Vale', 'Glass Garden', { year: 2021, sourceUrl: 'https://www.deezer.com/track/2' }),
+  localTrack(364, 'Slow Burn', 'Marlow Reed', null, { matchStatus: 'pending', format: 'm4a', bitrateKbps: 256, fileSize: 7_000_000 }),
+  localTrack(365, 'Paper Planes (Live)', 'The Paper Moons', 'Live at the Barn', { matchStatus: 'manual', year: 2016 }),
+)
+const mkFile = (id: number, trackId: number, path: string, format: string, extra: Partial<T.TrackFile> = {}): T.TrackFile => ({
+  id, trackId, path, format, bitrateKbps: format === 'flac' ? null : 320, sampleRate: 44100, bitDepth: format === 'flac' ? 16 : null,
+  durationMs: byId(trackId).durationMs, fileSize: format === 'flac' ? 24_000_000 : 8_000_000, mtimeMs: Date.now() - 864e5 * 30, primary: false, available: true, ...extra,
+})
+let files: T.TrackFile[] = [
+  mkFile(1, 361, 'C:\\Users\\you\\Music\\Echo Harbor\\Night Shift\\Harbor Lights.flac', 'flac', { primary: true }),
+  mkFile(2, 361, 'D:\\Backup\\Echo Harbor - Harbor Lights.mp3', 'mp3', { available: false }),
+  mkFile(3, 362, 'C:\\Users\\you\\Music\\Untitled Demo 3.mp3', 'mp3', { primary: true, bitrateKbps: 192 }),
+  mkFile(4, 363, 'C:\\Users\\you\\Music\\Juno Vale\\Glass Garden.flac', 'flac', { primary: true }),
+  mkFile(5, 364, 'C:\\Users\\you\\Music\\Slow Burn.m4a', 'm4a', { primary: true, bitrateKbps: 256 }),
+  mkFile(6, 365, 'C:\\Users\\you\\Music\\Paper Planes (Live).flac', 'flac', { primary: true }),
+]
+let nextTrackId = 400
+let nextFileId = 100
 
 let playlists: T.Playlist[] = [
   { id: 1, name: 'Most Played', description: 'Your heavy rotation', coverPath: null, smartRules: { matchAll: true, rules: [{ field: 'playCount', op: 'gt', value: 10 }], sort: 'playCount', limit: 50 }, trackCount: 50, durationMs: 50 * 200000, pinned: true, position: 0, createdAt: now, updatedAt: now },
@@ -87,6 +116,7 @@ let settings: T.Settings = {
   embedCover: true, embedLyrics: true, spotifyClientId: '', spotifyClientSecret: '', volume: 0.8, crossfadeMs: 0, gapless: true,
   normalize: true, normalizeTargetLufs: -14, eqEnabled: false, eqBands: Array(10).fill(0), eqPreampDb: 0, eqPreset: 'Flat',
   outputDevice: null, resumeOnStart: true, fadeOnPauseMs: 150, lyricsAutoFetch: true, lyricsProviders: ['lrclib', 'netease', 'kugou', 'youtube'], discordPresence: false, discordClientId: '',
+  libraryFolders: ['C:\\Users\\you\\Music', 'D:\\Backup'], scanOnStartup: true, watchLibraryFolders: true, matchOnline: true, groupDuplicates: true, checkUpdates: true, showChangelog: true,
   mediaControls: true, closeToTray: false, notifyOnTrackChange: false, bridgeEnabled: true, bridgePort: 47823, bridgeToken: 'mock0000mock0000mock0000mock0000', theme: 'dark', accentColor: 'auto', compactMode: false, uiLayout: null,
 }
 
@@ -241,6 +271,57 @@ function lyricsFor(id: number): T.Lyrics {
   return { trackId: id, synced, plain: synced.map((l) => l.text).join('\n'), instrumental: false, source: 'lrclib', offsetMs: 0 }
 }
 
+// ---------- update simulation (?update = 0.2.1 available, ?changelog=<prev> = just updated from <prev>)
+const qs = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams()
+let updSt: T.UpdateStatus = {
+  phase: 'idle', skippedVersion: null, lastCheckAt: Date.now() - 3 * 3600_000, lastError: null, progress: 0,
+  available: qs.has('update') ? { version: '0.2.1', currentVersion: '0.2.0', date: '2026-12-10', notes: '### Fixed\n- Songs with very long titles no longer overflow the player bar.\n- Scanning a disconnected drive is faster.\n\n### New\n- Small polish to the update notice.' } : null,
+}
+let updTimer: ReturnType<typeof setInterval> | null = null
+function pushUpd() { emit('updates:status', structuredClone(updSt)) }
+
+// ---------- library scan simulation
+const IDLE_SCAN: T.ScanStatus = {
+  phase: 'idle', filesSeen: 0, filesProcessed: 0, added: 0, updated: 0, grouped: 0, removed: 0, failed: 0, matchDone: 0, matchTotal: 0, matched: 0,
+  current: null, unavailableFolders: [], needsFfmpeg: 0, skippedCloud: 0, lastScanAt: null,
+}
+let scanSt: T.ScanStatus = { ...IDLE_SCAN, lastScanAt: Date.now() - 3600_000, unavailableFolders: ['D:\\Backup'], needsFfmpeg: 3, skippedCloud: 12 }
+let scanTimer: ReturnType<typeof setInterval> | null = null
+function runScan(): T.ScanStatus {
+  if (scanTimer) return scanSt
+  const total = 240
+  scanSt = { ...IDLE_SCAN, phase: 'scanning', filesSeen: total, unavailableFolders: scanSt.unavailableFolders, needsFfmpeg: scanSt.needsFfmpeg, skippedCloud: scanSt.skippedCloud }
+  scanTimer = setInterval(() => {
+    const s = scanSt
+    if (s.phase === 'scanning') {
+      s.filesProcessed = Math.min(total, s.filesProcessed + 20)
+      s.added = Math.floor(s.filesProcessed * 0.6); s.updated = Math.floor(s.filesProcessed * 0.1); s.grouped = Math.floor(s.filesProcessed * 0.05)
+      s.current = `C:\\Users\\you\\Music\\Album ${s.filesProcessed}\\track.flac`
+      if (s.filesProcessed >= total) { s.phase = 'matching'; s.matchTotal = 40; s.current = null }
+    } else if (s.phase === 'matching') {
+      s.matchDone = Math.min(s.matchTotal, s.matchDone + 5); s.matched = Math.floor(s.matchDone * 0.8)
+      if (s.matchDone >= s.matchTotal) {
+        s.phase = 'idle'; s.lastScanAt = Date.now()
+        clearInterval(scanTimer!); scanTimer = null
+        emit('library:scan', structuredClone(s)); emit('library:changed', { trackIds: [] }); return
+      }
+    }
+    emit('library:scan', structuredClone(s))
+  }, 250)
+  emit('library:scan', structuredClone(scanSt))
+  return structuredClone(scanSt)
+}
+function fileCountOf(id: number) { return files.filter((f) => f.trackId === id).length }
+function syncCount(id: number) { const t = tracks.find((x) => x.id === id); if (t) t.fileCount = Math.max(1, fileCountOf(id)) }
+function candidatesFor(t: T.Track, q: string | null): T.OnlineMatch[] {
+  const title = q?.trim() || t.title
+  return [
+    { id: 'deezer:1001', title, artist: t.artist === 'Unknown artist' ? 'Lumen Drift' : t.artist, album: 'Night Shift', albumArtist: null, genre: 'Electronic', year: 2019, trackNo: 3, durationMs: t.durationMs, isrc: null, coverUrl: null, score: 0.91 },
+    { id: 'itunes:2002', title: title + ' (Remastered)', artist: t.artist, album: 'Greatest Hits', albumArtist: null, genre: 'Pop', year: 2022, trackNo: 7, durationMs: t.durationMs + 4000, isrc: null, coverUrl: null, score: 0.66 },
+    { id: 'deezer:1003', title: title + ' - Live', artist: t.artist, album: 'Live Sessions', albumArtist: null, genre: null, year: 2020, trackNo: null, durationMs: t.durationMs + 31000, isrc: null, coverUrl: null, score: 0.38 },
+  ]
+}
+
 const mockWindows = new Map<string, Window>()
 const wait = <R,>(v: R, ms = 60) => new Promise<R>((r) => setTimeout(() => r(v), ms))
 
@@ -306,6 +387,56 @@ export async function handle(cmd: string, a: Record<string, unknown>): Promise<u
     }
     case 'library_set_cover': return byId(a.id as number)
     case 'library_find_missing': return []
+    case 'updates_status': return structuredClone(updSt)
+    case 'updates_check': {
+      updSt = { ...updSt, phase: 'checking' }; pushUpd()
+      await wait(null, 700)
+      updSt = { ...updSt, phase: 'idle', lastCheckAt: Date.now(), lastError: null }; pushUpd()
+      return structuredClone(updSt)
+    }
+    case 'updates_skip': updSt = { ...updSt, skippedVersion: a.version as string | null }; pushUpd(); return structuredClone(updSt)
+    case 'updates_install': {
+      if (updTimer) return
+      updSt = { ...updSt, phase: 'downloading', progress: 0, lastError: null }; pushUpd()
+      updTimer = setInterval(() => {
+        updSt = { ...updSt, progress: Math.min(1, updSt.progress + 0.08) }
+        if (updSt.progress >= 1) { clearInterval(updTimer!); updTimer = null; updSt = { ...updSt, phase: 'installing' } }
+        pushUpd()
+      }, 300)
+      return
+    }
+    case 'app_version_info': return { current: '0.2.0', previous: qs.get('changelog') || '0.2.0' } satisfies T.VersionInfo
+    case 'library_scan': return runScan()
+    case 'library_scan_status': return structuredClone(scanSt)
+    case 'library_track_files': return wait(structuredClone(files.filter((f) => f.trackId === a.trackId).sort((x, y) => Number(y.primary) - Number(x.primary))
+      .concat(fileCountOf(a.trackId as number) ? [] : [mkFile(900 + (a.trackId as number), a.trackId as number, byId(a.trackId as number).path, byId(a.trackId as number).format, { primary: true })])), 80)
+    case 'library_set_primary_file': { for (const f of files) if (f.trackId === a.trackId) f.primary = f.id === a.fileId; emit('library:changed', { trackIds: [a.trackId] }); return byId(a.trackId as number) }
+    case 'library_split_file': {
+      const f = files.find((x) => x.id === a.fileId)!; const old = f.trackId; const src = byId(old)
+      const t = { ...src, id: nextTrackId++, fileCount: 1 }; tracks.push(t); f.trackId = t.id; f.primary = true
+      if (!files.some((x) => x.trackId === old && x.primary)) { const r = files.find((x) => x.trackId === old); if (r) r.primary = true }
+      syncCount(old); syncCount(t.id); emit('library:changed', { trackIds: [old, t.id] }); return t
+    }
+    case 'library_merge_tracks': {
+      const ids = a.otherIds as number[]
+      for (const id of ids) {
+        const own = files.filter((f) => f.trackId === id)
+        if (!own.length) { const s = byId(id); files.push(mkFile(nextFileId++, a.targetId as number, s.path, s.format)) } else own.forEach((f) => { f.trackId = a.targetId as number; f.primary = false })
+        const i = tracks.findIndex((t) => t.id === id); if (i >= 0) tracks.splice(i, 1)
+      }
+      const tgt = byId(a.targetId as number)
+      if (!files.some((f) => f.trackId === tgt.id)) files.push(mkFile(nextFileId++, tgt.id, tgt.path, tgt.format, { primary: true }))
+      if (!files.some((f) => f.trackId === tgt.id && f.primary)) files.find((f) => f.trackId === tgt.id)!.primary = true
+      tgt.fileCount = Math.max(1, fileCountOf(tgt.id)); emit('library:changed', { trackIds: [tgt.id, ...ids] }); return tgt
+    }
+    case 'library_match_candidates': return wait(candidatesFor(byId(a.trackId as number), a.query as string | null), 700)
+    case 'library_apply_match': {
+      const t = byId(a.trackId as number); const c = a.candidate as T.OnlineMatch | null
+      if (!c) t.matchStatus = 'none'
+      else { t.matchStatus = 'manual'; t.title = c.title; t.artist = c.artist; t.album ??= c.album; t.year ??= c.year; t.genre ??= c.genre; t.sourceUrl = 'https://www.' + c.id.split(':')[0] + '.com/track/' + c.id.split(':')[1] }
+      emit('library:changed', { trackIds: [t.id] }); return t
+    }
+    case 'library_rematch': for (const id of a.trackIds as number[]) { const t = byId(id); if (t.source === 'local') t.matchStatus = 'pending' } emit('library:changed', { trackIds: a.trackIds }); return
 
     case 'playlist_list': return structuredClone([...playlists].sort((x, y) => Number(y.pinned) - Number(x.pinned) || x.position - y.position))
     case 'playlist_get': return structuredClone(plDetail(a.id as number))

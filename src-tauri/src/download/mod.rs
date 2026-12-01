@@ -85,6 +85,7 @@ mod smoke {
             tools_dir: base.join("tools"),
             temp_dir: base.join("temp"),
             default_music_dir: base.join("music"),
+            user_music_dir: base.clone(),
         };
         for d in [&paths.app_data, &paths.covers_dir, &paths.tools_dir, &paths.temp_dir] {
             std::fs::create_dir_all(d).unwrap();

@@ -10,6 +10,7 @@ Windows SmartScreen may warn that the app is from an unknown publisher, because 
 
 ## Features
 
+- **Your existing music:** Foxtrot scans your Windows Music folder (and any other folders you add), including all subfolders, and keeps watching them for new songs. It reads MP3, FLAC, M4A (AAC and ALAC), OGG, Opus, WAV, AIFF, AAC, WebM and MKA itself, and WMA, APE, WavPack, Musepack, TTA, AC3 and DSD through ffmpeg. Copies of the same song are grouped into one entry, playing the best-quality copy. Songs are matched online (Deezer, iTunes) only when the match is certain, which fills in missing album, year, genre and cover art. Foxtrot never changes, moves or renames these files.
 - **Library and playlists:** manual playlists with ordering and custom cover images (or automatic collages), smart playlists driven by rules (seeded defaults include Most Played, Recently Added, Favorites and Never Played), and M3U import and export.
 - **Discover:** recommendations built from your own listening (completion, recency, favourites, skips) and Deezer's related artists, radios and new releases, with 30-second previews and one-click downloads.
 - **Synced lyrics** from LRCLIB, NetEase, Kugou and YouTube captions, with a manual search picker, edits and timing offsets.
@@ -39,7 +40,7 @@ npm run app:build     # build src-tauri/target/release/foxtrot.exe for everyday 
 npm run tauri build   # produce a release build and installers
 ```
 
-`yt-dlp` and `ffmpeg` are not bundled. Foxtrot downloads them automatically on first use into the app data folder, and you can update them from Settings.
+`yt-dlp` and `ffmpeg` are not bundled. Foxtrot downloads them automatically on first use into the app data folder, and you can update them from Settings. Your existing music shows up without them; ffmpeg is only needed to download songs and to play the less common formats listed above (WMA, APE and so on).
 
 ## Optional setup
 

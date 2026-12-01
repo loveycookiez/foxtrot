@@ -6,7 +6,10 @@
   import { playerStore as p } from '../stores/player.svelte'
   import { nav } from '../stores/router.svelte'
   import { plural, fmtDuration } from '../util/format'
-  import { Play, Shuffle, Search, Heart, Library as LibIcon, Download, RefreshCw } from '@lucide/svelte'
+  import ScanIndicator from '../components/ScanIndicator.svelte'
+  import { addLibraryFolders } from '../libraryFolders'
+  import { scan } from '../stores/scan.svelte'
+  import { Play, Shuffle, Search, Heart, Library as LibIcon, Download, RefreshCw, FolderPlus } from '@lucide/svelte'
   import { guard } from '../stores/toasts.svelte'
   import { library } from '../api'
   import { toasts } from '../stores/toasts.svelte'
@@ -28,6 +31,7 @@
     if (shuffle) void p.setShuffle(true)
     void p.playTracks(filtered, shuffle ? Math.floor(Math.random() * filtered.length) : 0, 'library')
   }
+  const addFolder = () => void addLibraryFolders()
   async function findMissing() {
     const ids = await guard(library.findMissing(), 'Check')
     if (ids) toasts.info(ids.length ? `${plural(ids.length, 'track')} ${ids.length === 1 ? 'has' : 'have'} missing files` : 'All files are present')
@@ -43,6 +47,7 @@
       {/each}
     </div>
     <span class="sp"></span>
+    <ScanIndicator />
     <div class="flt"><Search size={14} /><input placeholder="Filter…" bind:value={q} aria-label="Filter library" /></div>
     {#if tab === 'tracks'}
       <button class="btn sm" class:primary={favOnly} onclick={() => (favOnly = !favOnly)} title="Favorites only"><Heart size={13} fill={favOnly ? 'currentColor' : 'none'} /></button>
@@ -53,10 +58,18 @@
   {#if lib.loading && !lib.loaded}
     <div class="skels">{#each Array(10) as _}<div class="skel" style="height:44px"></div>{/each}</div>
   {:else if lib.loaded && lib.tracks.length === 0}
-    <Empty icon={LibIcon} title={lib.failed ? 'Could not load your library' : 'No music yet'} text={lib.failed ? 'The backend did not respond. Check the app log and try again.' : 'Add songs by downloading them, or set your music folder in Settings.'}>
-      {#if lib.failed}<button class="btn" onclick={() => lib.load()}>Retry</button>{/if}
-      <button class="btn primary" onclick={() => nav.downloads()}><Download size={15} /> Download music</button>
-    </Empty>
+    {#if scan.running}
+      <Empty icon={LibIcon} title="Looking for your music" text="Songs show up here as they are found.">
+        <ScanIndicator block />
+      </Empty>
+    {:else}
+      <Empty icon={LibIcon} title={lib.failed ? 'Could not load your library' : 'No music yet'} text={lib.failed ? 'The backend did not respond. Check the app log and try again.' : 'Foxtrot reads your music folders without changing any file. Add a folder, scan, or download songs.'}>
+        {#if lib.failed}<button class="btn" onclick={() => lib.load()}>Retry</button>{/if}
+        <button class="btn primary" onclick={addFolder}><FolderPlus size={15} /> Add a music folder</button>
+        <button class="btn" onclick={() => void scan.start(false)}><RefreshCw size={15} /> Scan now</button>
+        <button class="btn" onclick={() => nav.downloads()}><Download size={15} /> Download music</button>
+      </Empty>
+    {/if}
   {:else if tab === 'tracks'}
     <div class="sub">
       <button class="btn primary sm" onclick={() => playAll(false)}><Play size={14} fill="currentColor" /> Play</button>

@@ -16,9 +16,11 @@ use crate::models::{
 };
 
 /// Column list for `FROM tracks t` queries; pair with [`row_to_track`].
+/// Number of columns in [`COLS`]; queries appending extra columns read them from this index.
+pub const N_COLS: usize = 27;
 pub const COLS: &str = "t.id, t.title, t.artist, t.album, t.album_artist, t.genre, t.year, \
 t.track_no, t.duration_ms, t.path, t.cover_path, t.source, t.source_url, t.isrc, t.loudness_lufs, \
-t.favorite, t.play_count, t.skip_count, t.last_played, t.added_at, t.file_size, t.format, t.bitrate_kbps, t.cover_url";
+t.favorite, t.play_count, t.skip_count, t.last_played, t.added_at, t.file_size, t.format, t.bitrate_kbps, t.cover_url, \n(SELECT COUNT(*) FROM track_files f WHERE f.track_id = t.id), t.match_status, \n(SELECT m.provider_id FROM track_matches m WHERE m.track_id = t.id)";
 
 pub fn row_to_track(r: &Row) -> rusqlite::Result<Track> {
     Ok(Track {
@@ -46,6 +48,9 @@ pub fn row_to_track(r: &Row) -> rusqlite::Result<Track> {
         format: r.get(21)?,
         bitrate_kbps: r.get::<_, Option<i64>>(22)?.map(|v| v.max(0) as u32),
         cover_url: r.get(23)?,
+        file_count: r.get::<_, i64>(24)?.max(0) as u32,
+        match_status: r.get(25)?,
+        match_provider: r.get::<_, Option<String>>(26)?.and_then(|p| p.split_once(':').map(|(a, _)| a.to_string())),
     })
 }
 
@@ -77,44 +82,79 @@ pub(crate) fn get_many_conn(c: &Connection, ids: &[TrackId]) -> AppResult<Vec<Tr
 
 /// SHARED (download): insert a finished download, returns new id.
 /// If the path already exists the row's metadata is refreshed (counts/favorite are kept).
+/// The file also gets its `track_files` row. When the folder scan already imported this very
+/// file as a local track, that track is updated instead of creating a second one.
 pub fn insert(db: &Db, t: &NewTrack) -> AppResult<TrackId> {
-    db.with(|c| {
-        let id: TrackId = c.query_row(
-            "INSERT INTO tracks (title, artist, album, album_artist, genre, year, track_no, duration_ms, path,
-                cover_path, source, source_url, isrc, loudness_lufs, added_at, file_size, format, bitrate_kbps, cover_url)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
-             ON CONFLICT(path) DO UPDATE SET
-                title=excluded.title, artist=excluded.artist, album=excluded.album,
-                album_artist=excluded.album_artist, genre=excluded.genre, year=excluded.year,
-                track_no=excluded.track_no, duration_ms=excluded.duration_ms, cover_path=excluded.cover_path,
-                source=excluded.source, source_url=excluded.source_url, isrc=excluded.isrc,
-                loudness_lufs=excluded.loudness_lufs, file_size=excluded.file_size,
-                format=excluded.format, bitrate_kbps=excluded.bitrate_kbps,
-                cover_url=COALESCE(excluded.cover_url, cover_url)
-             RETURNING id",
-            params![
-                t.title,
-                t.artist,
-                t.album,
-                t.album_artist,
-                t.genre,
-                t.year,
-                t.track_no,
-                t.duration_ms as i64,
-                t.path,
-                t.cover_path,
-                t.source,
-                t.source_url,
-                t.isrc,
-                t.loudness_lufs,
-                now_ms(),
-                t.file_size as i64,
-                t.format,
-                t.bitrate_kbps,
-                t.cover_url,
-            ],
-            |r| r.get(0),
+    db.tx(|c| {
+        let mtime = std::fs::metadata(&t.path).map(|m| crate::library::scan::walk::mtime_ms(&m)).unwrap_or(0);
+        let known: Option<TrackId> = {
+            use rusqlite::OptionalExtension;
+            c.query_row("SELECT track_id FROM track_files WHERE path = ?1", [&t.path], |r| r.get(0)).optional()?
+        };
+        let id: TrackId = if let Some(tid) = known {
+            // Already known (imported by the scanner first): becomes the download's record.
+            c.execute(
+                "UPDATE tracks SET title=?1, artist=?2, album=?3, album_artist=?4, genre=?5, year=?6, track_no=?7,
+                    cover_path=COALESCE(?8, cover_path), source=?9, source_url=?10, isrc=?11, loudness_lufs=?12,
+                    cover_url=COALESCE(?13, cover_url), match_status='' WHERE id=?14",
+                params![
+                    t.title, t.artist, t.album, t.album_artist, t.genre, t.year, t.track_no, t.cover_path, t.source,
+                    t.source_url, t.isrc, t.loudness_lufs, t.cover_url, tid
+                ],
+            )?;
+            tid
+        } else {
+            c.query_row(
+                "INSERT INTO tracks (title, artist, album, album_artist, genre, year, track_no, duration_ms, path,
+                    cover_path, source, source_url, isrc, loudness_lufs, added_at, file_size, format, bitrate_kbps, cover_url)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
+                 ON CONFLICT(path) DO UPDATE SET
+                    title=excluded.title, artist=excluded.artist, album=excluded.album,
+                    album_artist=excluded.album_artist, genre=excluded.genre, year=excluded.year,
+                    track_no=excluded.track_no, duration_ms=excluded.duration_ms, cover_path=excluded.cover_path,
+                    source=excluded.source, source_url=excluded.source_url, isrc=excluded.isrc,
+                    loudness_lufs=excluded.loudness_lufs, file_size=excluded.file_size,
+                    format=excluded.format, bitrate_kbps=excluded.bitrate_kbps,
+                    cover_url=COALESCE(excluded.cover_url, cover_url)
+                 RETURNING id",
+                params![
+                    t.title,
+                    t.artist,
+                    t.album,
+                    t.album_artist,
+                    t.genre,
+                    t.year,
+                    t.track_no,
+                    t.duration_ms as i64,
+                    t.path,
+                    t.cover_path,
+                    t.source,
+                    t.source_url,
+                    t.isrc,
+                    t.loudness_lufs,
+                    now_ms(),
+                    t.file_size as i64,
+                    t.format,
+                    t.bitrate_kbps,
+                    t.cover_url,
+                ],
+                |r| r.get(0),
+            )?
+        };
+        // The file row of this path (upsert) and, when it is the primary, the mirrored fields.
+        c.execute(
+            "INSERT INTO track_files (track_id, path, format, bitrate_kbps, duration_ms, file_size, mtime_ms, added_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
+             ON CONFLICT(path) DO UPDATE SET format=excluded.format, bitrate_kbps=excluded.bitrate_kbps,
+                duration_ms=excluded.duration_ms, file_size=excluded.file_size, mtime_ms=excluded.mtime_ms",
+            params![id, t.path, t.format, t.bitrate_kbps, t.duration_ms as i64, t.file_size as i64, mtime, now_ms()],
         )?;
+        if known.is_some() {
+            c.execute(
+                "UPDATE tracks SET format=?1, bitrate_kbps=?2, duration_ms=?3, file_size=?4 WHERE id=?5 AND path = ?6 COLLATE NOCASE",
+                params![t.format, t.bitrate_kbps, t.duration_ms as i64, t.file_size as i64, id, t.path],
+            )?;
+        }
         Ok(id)
     })
 }
@@ -342,6 +382,25 @@ pub fn update(db: &Db, id: TrackId, p: &TrackPatch) -> AppResult<Track> {
     })
 }
 
+/// A track found by the folder scan. Its audio files are NEVER modified (no tag writes, no
+/// embedded covers, no renames); edits live in the database only.
+pub fn is_local(t: &Track) -> bool {
+    t.source.as_deref() == Some("local")
+}
+
+/// An edit made by the user in the UI. Database only for local tracks (flagged `user_edited` so
+/// rescans keep the values); for other tracks the caller still writes the file tags.
+pub fn update_user(db: &Db, id: TrackId, p: &TrackPatch) -> AppResult<Track> {
+    let t = update(db, id, p)?;
+    if is_local(&t) {
+        db.with(|c| {
+            c.execute("UPDATE tracks SET user_edited = 1 WHERE id = ?1", [id])?;
+            Ok(())
+        })?;
+    }
+    Ok(t)
+}
+
 fn lofty_err<E: std::fmt::Display>(e: E) -> AppError {
     AppError::Other(format!("tag error: {e}"))
 }
@@ -419,6 +478,21 @@ pub(crate) fn cleanup_cover(db: &Db, cover: &str, covers_dir: &Path) {
 /// Returns `(removed_ids, files_that_could_not_be_deleted)`.
 pub fn delete(db: &Db, ids: &[TrackId], delete_files: bool, covers_dir: &Path) -> AppResult<(Vec<TrackId>, Vec<String>)> {
     let found = get_many(db, ids)?;
+    // Every file of each track (the primary included), read before the rows go away.
+    let mut file_paths: Vec<String> = Vec::new();
+    if delete_files {
+        for t in &found {
+            let mut ps: Vec<String> = db.with(|c| {
+                let mut st = c.prepare("SELECT path FROM track_files WHERE track_id = ?1")?;
+                let r = st.query_map([t.id], |r| r.get::<_, String>(0))?;
+                Ok(r.collect::<Result<Vec<_>, _>>()?)
+            })?;
+            if !ps.iter().any(|p| p.eq_ignore_ascii_case(&t.path)) {
+                ps.push(t.path.clone());
+            }
+            file_paths.extend(ps);
+        }
+    }
     db.tx(|tx| {
         for t in &found {
             tx.execute("DELETE FROM tracks WHERE id = ?1", [t.id])?;
@@ -426,13 +500,13 @@ pub fn delete(db: &Db, ids: &[TrackId], delete_files: bool, covers_dir: &Path) -
         Ok(())
     })?;
     let mut failed = Vec::new();
-    for t in &found {
-        if delete_files {
-            if let Err(e) = remove_file_retry(Path::new(&t.path)) {
-                log::warn!("could not delete {}: {e}", t.path);
-                failed.push(t.path.clone());
-            }
+    for p in &file_paths {
+        if let Err(e) = remove_file_retry(Path::new(p)) {
+            log::warn!("could not delete {p}: {e}");
+            failed.push(p.clone());
         }
+    }
+    for t in &found {
         if let Some(cv) = &t.cover_path {
             cleanup_cover(db, cv, covers_dir);
         }
@@ -703,8 +777,11 @@ pub fn apply_cover(db: &Db, covers_dir: &Path, id: TrackId, raw: &[u8]) -> AppRe
         c.execute("UPDATE tracks SET cover_path = ?1 WHERE id = ?2", params![path_s, id])?;
         Ok(())
     })?;
-    if let Err(e) = embed_cover(Path::new(&old.path), &jpeg) {
-        log::warn!("embed cover failed for {}: {e}", old.path);
+    // Files found by the folder scan are never modified: their cover lives in the app only.
+    if !is_local(&old) {
+        if let Err(e) = embed_cover(Path::new(&old.path), &jpeg) {
+            log::warn!("embed cover failed for {}: {e}", old.path);
+        }
     }
     if let Some(oc) = &old.cover_path {
         if oc != &path_s {
@@ -853,13 +930,10 @@ pub fn embed_cover(file: &Path, jpeg: &[u8]) -> AppResult<()> {
     })
 }
 
+/// Tracks whose files are ALL gone from disk. A track that only lost its primary file keeps
+/// playing from an alternate copy (promoted here).
 pub fn find_missing(db: &Db) -> AppResult<Vec<TrackId>> {
-    let rows: Vec<(TrackId, String)> = db.with(|c| {
-        let mut st = c.prepare("SELECT id, path FROM tracks")?;
-        let r = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
-        Ok(r.collect::<Result<Vec<_>, _>>()?)
-    })?;
-    Ok(rows.into_iter().filter(|(_, p)| !Path::new(p).exists()).map(|(i, _)| i).collect())
+    crate::library::scan::group::find_missing(db)
 }
 
 #[cfg(test)]
@@ -937,5 +1011,78 @@ mod tests {
         let id = insert(&db, &NewTrack { title: "T".into(), artist: "A".into(), path: "p".into(), format: "mp3".into(), cover_url: Some("https://c/1.jpg".into()), ..Default::default() }).unwrap();
         assert_eq!(get(&db, id).unwrap().cover_url.as_deref(), Some("https://c/1.jpg"));
         assert_eq!(set_cover_url(&db, id, Some("http://insecure/x.jpg")).unwrap().cover_url, None);
+    }
+
+    fn tiny_wav() -> Vec<u8> {
+        let data = vec![128u8; 8000];
+        let mut v = b"RIFF".to_vec();
+        v.extend((36 + data.len() as u32).to_le_bytes());
+        v.extend(b"WAVEfmt ");
+        v.extend(16u32.to_le_bytes());
+        v.extend([1, 0, 1, 0]); // PCM, mono
+        v.extend(8000u32.to_le_bytes());
+        v.extend(8000u32.to_le_bytes());
+        v.extend([1, 0, 8, 0]);
+        v.extend(b"data");
+        v.extend((data.len() as u32).to_le_bytes());
+        v.extend(data);
+        v
+    }
+
+    #[test]
+    fn local_tracks_are_never_written_to() {
+        let dir = std::env::temp_dir().join(format!("foxtrot-ro-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let covers = dir.join("covers");
+        let png = {
+            let img = image::RgbImage::from_pixel(8, 8, image::Rgb([200, 30, 30]));
+            let mut out = Vec::new();
+            img.write_with_encoder(image::codecs::png::PngEncoder::new(&mut out)).unwrap();
+            out
+        };
+        let db = Db::open_in_memory().unwrap();
+        let mk = |name: &str, source: &str| {
+            let p = dir.join(name);
+            std::fs::write(&p, tiny_wav()).unwrap();
+            let id = insert(&db, &NewTrack { title: "T".into(), artist: "A".into(), path: p.to_string_lossy().into_owned(), source: Some(source.into()), format: "wav".into(), ..Default::default() }).unwrap();
+            (id, p)
+        };
+        let (local, lp) = mk("local.wav", "local");
+        let before = std::fs::read(&lp).unwrap();
+        let patch = TrackPatch { title: Some("New".into()), album: Some("Alb".into()), ..Default::default() };
+        let t = update_user(&db, local, &patch).unwrap();
+        assert_eq!(t.title, "New");
+        assert!(db.with(|c| Ok(c.query_row("SELECT user_edited FROM tracks WHERE id = ?1", [local], |r| r.get::<_, i64>(0))?)).unwrap() == 1);
+        let t = apply_cover(&db, &covers, local, &png).unwrap();
+        assert!(t.cover_path.is_some());
+        assert_eq!(std::fs::read(&lp).unwrap(), before, "a scanned file must stay byte-identical");
+        // sanity: the same cover call does change a downloaded track's file
+        let (dl, dp) = mk("dl.wav", "youtube");
+        let dl_before = std::fs::read(&dp).unwrap();
+        apply_cover(&db, &covers, dl, &png).unwrap();
+        assert_ne!(std::fs::read(&dp).unwrap(), dl_before);
+        // deleting with files removes every copy, but only when asked
+        let (t2, p2) = mk("two.wav", "local");
+        let extra = dir.join("two-copy.flac");
+        std::fs::write(&extra, b"x").unwrap();
+        db.with(|c| {
+            c.execute("INSERT INTO track_files (track_id, path, format, added_at) VALUES (?1, ?2, 'flac', 1)", params![t2, extra.to_string_lossy()])?;
+            Ok(())
+        })
+        .unwrap();
+        delete(&db, &[t2], false, &covers).unwrap();
+        assert!(p2.exists() && extra.exists());
+        let (t3, p3) = mk("three.wav", "local");
+        let extra3 = dir.join("three-copy.flac");
+        std::fs::write(&extra3, b"x").unwrap();
+        db.with(|c| {
+            c.execute("INSERT INTO track_files (track_id, path, format, added_at) VALUES (?1, ?2, 'flac', 1)", params![t3, extra3.to_string_lossy()])?;
+            Ok(())
+        })
+        .unwrap();
+        let (gone, failed) = delete(&db, &[t3], true, &covers).unwrap();
+        assert_eq!((gone.len(), failed.len()), (1, 0));
+        assert!(!p3.exists() && !extra3.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

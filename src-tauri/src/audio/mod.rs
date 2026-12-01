@@ -7,6 +7,7 @@
 
 pub mod decoder;
 pub mod dsp;
+pub mod ffdec;
 mod engine;
 pub mod output;
 pub mod queue;
@@ -179,6 +180,12 @@ impl PlayerHandle {
     /// Spawn the audio thread. Must not block; must not fail if no output device exists
     /// (report status instead).
     pub fn new(app: AppHandle, db: Db, settings: SharedSettings) -> AppResult<Self> {
+        {
+            use tauri::Manager;
+            if let Ok(dir) = app.path().app_data_dir() {
+                ffdec::set_ffmpeg_path(dir.join("tools").join("ffmpeg.exe"));
+            }
+        }
         let (tx, rx) = mpsc::channel::<Cmd>();
         let (bg_tx, bg_rx) = mpsc::channel::<Bg>();
         let initial = settings.read().clone();

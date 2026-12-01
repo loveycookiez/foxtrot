@@ -3,6 +3,7 @@
   import ThemeGallery from '../components/settings/ThemeGallery.svelte'
   import LayoutSettings from '../components/settings/LayoutSettings.svelte'
   import VisualizerPicker from '../components/settings/VisualizerPicker.svelte'
+  import LibraryFolders from '../components/settings/LibraryFolders.svelte'
   import PluginsSettings from '../components/plugins/PluginsSettings.svelte'
   import { themeManager } from '../themes/manager.svelte'
   import { fsStyles } from '../fullscreen'
@@ -15,6 +16,8 @@
   import { parseFilename } from '../util/format'
   import { openExternal, openPath } from '../util/win'
   import { ui } from '../stores/ui.svelte'
+  import { updates } from '../stores/updates.svelte'
+  import { fmtAgo } from '../util/format'
   import { searchSettings, jumpToSetting, type SettingEntry } from '../settingsIndex'
   import { Search, FolderOpen, Library, Headphones, SlidersVertical, Mic2, Plug, Palette, LayoutGrid, Puzzle, Info, ExternalLink, RotateCcw, Check, GripVertical, ChevronUp, ChevronDown } from '@lucide/svelte'
   import type { Component } from 'svelte'
@@ -42,6 +45,14 @@
     else if (e.key === 'Escape' && sq) { e.stopPropagation(); sq = '' }
   }
 
+  const updStatus = $derived.by(() => {
+    const u = updates.status
+    if (u.phase === 'checking') return 'Checking…'
+    if (u.phase === 'downloading' || u.phase === 'installing') return 'Updating…'
+    if (u.available) return `Version ${u.available.version} is available`
+    if (u.lastError) return `Couldn't check: ${u.lastError}`
+    return u.lastCheckAt ? `Up to date · checked ${fmtAgo(u.lastCheckAt)}` : 'Not checked yet'
+  })
   let devices = $state<string[]>([])
   let paths = $state<Record<string, string>>({})
   $effect(() => {
@@ -175,8 +186,12 @@
   <div class="body fade-in">
     {#if section === 'library'}
       <h2>Library & Downloads</h2>
+      <h3 class="first">Your music</h3>
+      <LibraryFolders />
+
+      <h3>Downloads</h3>
       <div class="card sec">
-        <SettingRow label="Music folder" desc="Downloaded songs are saved here.">
+        <SettingRow label="Download folder" desc="Downloaded songs are saved here. It is always part of your library.">
           <input class="input" value={s.musicDir} onchange={(e) => set({ musicDir: e.currentTarget.value })} />
           <button class="btn" onclick={pickDir}><FolderOpen size={15} /> Browse</button>
         </SettingRow>
@@ -395,6 +410,20 @@
           {/if}
         {/each}
         <SettingRow label="Keyboard shortcuts"><button class="btn sm" onclick={() => (ui.shortcuts = true)}>View shortcuts</button></SettingRow>
+      </div>
+
+      <h3>Updates</h3>
+      <div class="card sec">
+        <SettingRow label="Check for updates automatically" desc="At startup and every 12 hours. Foxtrot only lets you know; it never installs anything by itself."><label class="switch"><input type="checkbox" checked={s.checkUpdates} onchange={(e) => set({ checkUpdates: e.currentTarget.checked })} /><span></span></label></SettingRow>
+        <SettingRow label="Version {paths.version ?? '…'}" desc={updStatus}>
+          {#if updates.available}<button class="btn sm" onclick={() => (ui.updateModal = true)}>View</button>{/if}
+          <button class="btn sm" onclick={() => updates.check()} disabled={updates.status.phase === 'checking' || updates.busy}>Check now</button>
+        </SettingRow>
+        {#if updates.status.skippedVersion}
+          <SettingRow label="You skipped version {updates.status.skippedVersion}"><button class="btn sm" onclick={() => updates.skip(null)}>Undo</button></SettingRow>
+        {/if}
+        <SettingRow label="Show what's new after updating" desc="Shows the changelog once, the first time Foxtrot opens after an update."><label class="switch"><input type="checkbox" checked={s.showChangelog} onchange={(e) => set({ showChangelog: e.currentTarget.checked })} /><span></span></label></SettingRow>
+        <SettingRow label="Changelog"><button class="btn sm" onclick={() => (ui.changelog = { since: null, title: 'Changelog' })}>View changelog</button></SettingRow>
       </div>
     {/if}
   </div>

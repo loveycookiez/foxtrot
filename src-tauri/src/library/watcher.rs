@@ -1,32 +1,35 @@
-//! Live folder watcher: keeps the library in sync when audio files are deleted or moved
-//! outside the app, plus the startup reconciliation pass. See ARCHITECTURE.md ("Folder watcher").
+//! Live folder watcher: keeps the library in sync with the library folders and the downloads
+//! folder, plus the startup reconciliation pass. See ARCHITECTURE.md ("Folder watcher").
 //!
-//! Only removals and renames matter: create/modify events are ignored (no auto-import), except
-//! that a created file may complete a rename whose halves arrived separately.
+//! - Removals and renames of audio files update `track_files` (and the mirrored `tracks.path`).
+//!   A track loses its last file only after a grace period, through `removal::remove_or_ask`.
+//! - With `settings.watch_library_folders`, created or modified audio files are imported through
+//!   `scan::import_paths` once they have stopped changing for a few seconds.
 use std::any::Any;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use notify::event::{ModifyKind, RenameMode};
+use notify::event::{DataChange, ModifyKind, RenameMode};
 use notify::{Event, EventKind, RecursiveMode};
 use notify_debouncer_full::{new_debouncer, DebounceEventResult, DebouncedEvent};
 use parking_lot::Mutex;
 use tauri::{AppHandle, Emitter, Listener, Manager};
 
+use crate::library::scan::{self, formats, group, walk};
 use crate::library::{removal, tracks};
 use crate::models::TrackId;
 use crate::state::AppState;
 
-pub const AUDIO_EXTS: [&str; 7] = ["opus", "m4a", "mp3", "flac", "ogg", "wav", "aac"];
 /// How long a disappeared file is given to reappear (delete+recreate) or be paired with a new file.
 const GRACE: Duration = Duration::from_secs(2);
+/// A new or modified file is imported after this long without further changes.
+const SETTLE: Duration = Duration::from_secs(4);
 const STARTUP_DELAY: Duration = Duration::from_secs(5);
 
 pub fn is_audio(p: &Path) -> bool {
-    p.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| AUDIO_EXTS.iter().any(|a| a.eq_ignore_ascii_case(e)))
+    formats::is_audio(p)
 }
 
 /// Audio files, or extension-less paths (possibly directories holding tracks).
@@ -34,11 +37,21 @@ fn relevant(p: &Path) -> bool {
     is_audio(p) || p.extension().is_none()
 }
 
+/// Files that are never imported: hidden or temporary names.
+fn importable(p: &Path) -> bool {
+    is_audio(p)
+        && p.file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| !n.starts_with('.') && !n.starts_with('~') && !n.starts_with('$'))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Change {
     Removed(PathBuf),
     Renamed(PathBuf, PathBuf),
     Created(PathBuf),
+    /// Content of an audio file changed (a copy in progress, or an edit by another program).
+    Modified(PathBuf),
 }
 
 /// Turns a raw notify event into the changes we care about.
@@ -54,61 +67,92 @@ pub fn classify(ev: &Event) -> Vec<Change> {
             (_, [a, ..]) => Some(if a.exists() { Change::Created(a.clone()) } else { Change::Removed(a.clone()) }),
             _ => None,
         },
+        EventKind::Modify(ModifyKind::Data(DataChange::Any | DataChange::Size | DataChange::Content))
+        | EventKind::Modify(ModifyKind::Any) => p.first().filter(|a| is_audio(a)).map(|a| Change::Modified(a.clone())),
         _ => None,
     };
     out.into_iter()
         .filter(|c| match c {
-            Change::Removed(a) | Change::Created(a) => relevant(a),
+            Change::Removed(a) | Change::Created(a) | Change::Modified(a) => relevant(a),
             Change::Renamed(a, b) => relevant(a) || relevant(b),
         })
         .collect()
 }
 
 fn norm(p: &str) -> String {
-    p.replace('/', "\\").trim_end_matches('\\').to_lowercase()
+    walk::key(p)
 }
 
 /// True when `path` equals `prefix` or lies inside it (case-insensitive, either slash style).
 pub fn path_under(prefix: &str, path: &str) -> bool {
-    let (pre, p) = (norm(prefix), norm(path));
-    p == pre || p.strip_prefix(&pre).is_some_and(|r| r.starts_with('\\'))
+    walk::is_under(prefix, path)
 }
 
+/// A file that disappeared and may still come back (`id` is the `track_files` row).
 #[derive(Debug, Clone)]
 pub struct Pending {
-    pub id: TrackId,
+    pub id: i64,
     pub path: String,
     pub size: u64,
+    /// Stored mtime of the file (0 when unknown).
+    pub mtime_ms: i64,
     pub deadline: Instant,
+    /// The deadline may be pushed back while imports are still settling, but never past this.
+    pub hard_deadline: Instant,
 }
 
 fn ext_of(p: &str) -> String {
     Path::new(p).extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase()
 }
 
-/// Pairs a newly created file with a disappeared one (same extension and size). Removes and
-/// returns the match.
-pub fn pair_rename(pending: &mut Vec<Pending>, created: &str, size: u64) -> Option<Pending> {
+fn name_of(p: &str) -> String {
+    Path::new(p).file_name().and_then(|e| e.to_str()).unwrap_or("").to_lowercase()
+}
+
+/// Pairs a newly created file with a disappeared one: same extension and size, and the same
+/// mtime when both are known (a move keeps it). When several match, only the one with the
+/// same file name is taken; otherwise nothing is paired (the import decides later).
+/// Removes and returns the match.
+pub fn pair_rename(pending: &mut Vec<Pending>, created: &str, size: u64, mtime_ms: i64) -> Option<Pending> {
     let ext = ext_of(created);
-    let i = pending.iter().position(|p| p.size == size && ext_of(&p.path) == ext)?;
+    let cands: Vec<usize> = pending
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.size == size && ext_of(&p.path) == ext && (p.mtime_ms <= 0 || mtime_ms <= 0 || p.mtime_ms == mtime_ms))
+        .map(|(i, _)| i)
+        .collect();
+    let i = match cands.as_slice() {
+        [] => return None,
+        [i] => *i,
+        many => {
+            let n = name_of(created);
+            let same: Vec<usize> = many.iter().copied().filter(|i| name_of(&pending[*i].path) == n).collect();
+            match same.as_slice() {
+                [i] => *i,
+                _ => return None,
+            }
+        }
+    };
     Some(pending.remove(i))
 }
 
-struct Row {
-    id: TrackId,
+struct FileRow {
+    mtime_ms: i64,
+    id: i64,
+    track_id: TrackId,
     path: String,
     size: u64,
 }
 
-fn tracks_under(app: &AppHandle, prefix: &Path) -> Vec<Row> {
+fn files_under(app: &AppHandle, prefix: &Path) -> Vec<FileRow> {
     let st = app.state::<AppState>();
     let pre = prefix.to_string_lossy().to_string();
-    let rows: Vec<Row> = st
+    let rows: Vec<FileRow> = st
         .db
         .with(|c| {
-            let mut s = c.prepare("SELECT id, path, file_size FROM tracks")?;
+            let mut s = c.prepare("SELECT id, track_id, path, file_size, mtime_ms FROM track_files")?;
             let r = s.query_map([], |r| {
-                Ok(Row { id: r.get(0)?, path: r.get(1)?, size: r.get::<_, Option<i64>>(2)?.unwrap_or(0).max(0) as u64 })
+                Ok(FileRow { id: r.get(0)?, track_id: r.get(1)?, path: r.get(2)?, size: r.get::<_, i64>(3)?.max(0) as u64, mtime_ms: r.get(4)? })
             })?;
             Ok(r.collect::<Result<Vec<_>, _>>()?)
         })
@@ -116,14 +160,32 @@ fn tracks_under(app: &AppHandle, prefix: &Path) -> Vec<Row> {
     rows.into_iter().filter(|r| path_under(&pre, &r.path)).collect()
 }
 
-fn set_path(app: &AppHandle, id: TrackId, new_path: &str) -> bool {
+fn file_row(app: &AppHandle, file_id: i64) -> Option<FileRow> {
     let st = app.state::<AppState>();
-    let r = st.db.with(|c| {
-        c.execute("UPDATE tracks SET path = ?1 WHERE id = ?2", rusqlite::params![new_path, id])?;
+    st.db
+        .with(|c| {
+            use rusqlite::OptionalExtension;
+            Ok(c.query_row("SELECT id, track_id, path, file_size, mtime_ms FROM track_files WHERE id = ?1", [file_id], |r| {
+                Ok(FileRow { id: r.get(0)?, track_id: r.get(1)?, path: r.get(2)?, size: r.get::<_, i64>(3)?.max(0) as u64, mtime_ms: r.get(4)? })
+            })
+            .optional()?)
+        })
+        .unwrap_or(None)
+}
+
+/// Point a file row (and the track mirroring it) at a new path.
+fn set_path(app: &AppHandle, file: &FileRow, new_path: &str) -> bool {
+    let st = app.state::<AppState>();
+    let r = st.db.tx(|c| {
+        c.execute("UPDATE track_files SET path = ?1 WHERE id = ?2", rusqlite::params![new_path, file.id])?;
+        c.execute(
+            "UPDATE tracks SET path = ?1 WHERE id = ?2 AND path = ?3 COLLATE NOCASE",
+            rusqlite::params![new_path, file.track_id, file.path],
+        )?;
         Ok(())
     });
     if let Err(e) = &r {
-        log::warn!("could not update path of track {id}: {e}");
+        log::warn!("could not update path of file {}: {e}", file.id);
     }
     r.is_ok()
 }
@@ -139,39 +201,69 @@ fn handle_rename(app: &AppHandle, from: &Path, to: &Path) {
     let from_s = from.to_string_lossy().trim_end_matches(['\\', '/']).to_string();
     let to_s = to.to_string_lossy().trim_end_matches(['\\', '/']).to_string();
     let mut changed = Vec::new();
-    for r in tracks_under(app, from) {
+    for r in files_under(app, from) {
         // Keep the remainder of the original path (after the old file/folder prefix).
         let new = format!("{}{}", to_s, &r.path[from_s.len().min(r.path.len())..]);
-        if set_path(app, r.id, &new) {
-            changed.push(r.id);
+        if set_path(app, &r, &new) {
+            changed.push(r.track_id);
         }
     }
+    changed.sort_unstable();
+    changed.dedup();
     emit_changed(app, &changed);
 }
 
-fn handle_changes(app: &AppHandle, changes: Vec<Change>, pending: &mut Vec<Pending>) {
+#[derive(Default)]
+struct Work {
+    pending: Vec<Pending>,
+    /// Created/modified audio files and when they last changed.
+    settling: HashMap<PathBuf, Instant>,
+}
+
+/// (remove_missing_tracks, watch_library_folders)
+fn flags(app: &AppHandle) -> (bool, bool) {
+    let st = app.state::<AppState>();
+    let s = st.settings.read();
+    (s.remove_missing_tracks, s.watch_library_folders)
+}
+
+fn handle_changes(app: &AppHandle, changes: Vec<Change>, w: &mut Work) {
+    let (remove_missing, watch_library) = flags(app);
     for c in changes {
         match c {
             Change::Renamed(from, to) => {
                 if relevant(&to) {
                     handle_rename(app, &from, &to);
-                } else {
+                } else if remove_missing {
                     // renamed to a non-audio name: the track's file is effectively gone
-                    queue_removed(app, &from, pending);
+                    queue_removed(app, &from, &mut w.pending);
                 }
             }
-            Change::Removed(p) => queue_removed(app, &p, pending),
+            Change::Removed(p) => {
+                w.settling.remove(&p);
+                if remove_missing {
+                    queue_removed(app, &p, &mut w.pending);
+                }
+            }
             Change::Created(p) => {
                 let ps = p.to_string_lossy().to_string();
-                pending.retain(|x| norm(&x.path) != norm(&ps)); // delete + recreate in place
+                w.pending.retain(|x| norm(&x.path) != norm(&ps)); // delete + recreate in place
                 if !is_audio(&p) {
                     continue;
                 }
                 let Ok(md) = std::fs::metadata(&p) else { continue };
-                if let Some(m) = pair_rename(pending, &ps, md.len()) {
-                    if set_path(app, m.id, &ps) {
-                        emit_changed(app, &[m.id]);
+                let paired = pair_rename(&mut w.pending, &ps, md.len(), walk::mtime_ms(&md));
+                if let Some(file) = paired.and_then(|m| file_row(app, m.id)) {
+                    if set_path(app, &file, &ps) {
+                        emit_changed(app, &[file.track_id]);
                     }
+                } else if watch_library && importable(&p) {
+                    w.settling.insert(p, Instant::now());
+                }
+            }
+            Change::Modified(p) => {
+                if watch_library && importable(&p) {
+                    w.settling.insert(p, Instant::now());
                 }
             }
         }
@@ -179,44 +271,91 @@ fn handle_changes(app: &AppHandle, changes: Vec<Change>, pending: &mut Vec<Pendi
 }
 
 fn queue_removed(app: &AppHandle, p: &Path, pending: &mut Vec<Pending>) {
-    for r in tracks_under(app, p) {
+    for r in files_under(app, p) {
         if pending.iter().all(|x| x.id != r.id) {
-            pending.push(Pending { id: r.id, path: r.path, size: r.size, deadline: Instant::now() + GRACE });
+            let now = Instant::now();
+            pending.push(Pending { id: r.id, path: r.path, size: r.size, mtime_ms: r.mtime_ms, deadline: now + GRACE, hard_deadline: now + GRACE + SETTLE + Duration::from_secs(6) });
         }
     }
 }
 
 /// Resolves pending removals whose grace period has passed.
-fn flush_pending(app: &AppHandle, pending: &mut Vec<Pending>) {
+fn flush_pending(app: &AppHandle, pending: &mut Vec<Pending>, imports_waiting: bool) {
     let now = Instant::now();
     if !pending.iter().any(|p| p.deadline <= now) {
         return;
     }
-    let (expired, rest): (Vec<_>, Vec<_>) = pending.drain(..).partition(|p| p.deadline <= now);
+    let (expired, mut rest): (Vec<_>, Vec<_>) = pending.drain(..).partition(|p| p.deadline <= now);
+    // A new file is still waiting to be imported: it may be this file at its new place (the
+    // import relocates it). Give the removal a little longer, within a hard limit.
+    let (expired, postponed): (Vec<_>, Vec<_>) = if imports_waiting {
+        expired.into_iter().partition(|p| p.hard_deadline <= now)
+    } else {
+        (expired, Vec::new())
+    };
+    rest.extend(postponed.into_iter().map(|mut p| {
+        p.deadline = (now + Duration::from_millis(1000)).min(p.hard_deadline);
+        p
+    }));
     *pending = rest;
-    let gone: Vec<TrackId> = expired.into_iter().filter(|p| !Path::new(&p.path).exists()).map(|p| p.id).collect();
-    removal::remove_or_ask(app, gone, pending.len());
+    let st = app.state::<AppState>();
+    let mut emptied: Vec<TrackId> = Vec::new();
+    let mut changed: Vec<TrackId> = Vec::new();
+    for p in expired.into_iter().filter(|p| !Path::new(&p.path).exists()) {
+        let Some(row) = file_row(app, p.id) else { continue };
+        // relocated by an import in the meantime: the row points at its new place now
+        if norm(&row.path) != norm(&p.path) {
+            continue;
+        }
+        match group::remove_file_row(&st.db, p.id) {
+            Ok(Some(t)) => emptied.push(t),
+            Ok(None) => changed.push(row.track_id),
+            Err(e) => log::warn!("could not drop file {}: {e}", p.path),
+        }
+    }
+    emit_changed(app, &changed);
+    emptied.sort_unstable();
+    emptied.dedup();
+    removal::remove_or_ask(app, emptied, pending.len(), None);
+}
+
+/// Hand files that stopped changing to the scanner.
+fn flush_settled(app: &AppHandle, settling: &mut HashMap<PathBuf, Instant>) {
+    let ready: Vec<PathBuf> = settling.iter().filter(|(_, t)| t.elapsed() >= SETTLE).map(|(p, _)| p.clone()).collect();
+    if ready.is_empty() {
+        return;
+    }
+    for p in &ready {
+        settling.remove(p);
+    }
+    // a file still being written by another program cannot be opened; it comes back with its next event
+    let ready: Vec<PathBuf> = ready.into_iter().filter(|p| std::fs::File::open(p).is_ok()).collect();
+    if !ready.is_empty() {
+        scan::import_paths(app, ready);
+    }
 }
 
 fn run(app: AppHandle, rx: mpsc::Receiver<Vec<DebouncedEvent>>) {
-    let mut pending: Vec<Pending> = Vec::new();
+    let mut w = Work::default();
     loop {
-        let wait = if pending.is_empty() { Duration::from_secs(2) } else { Duration::from_millis(300) };
+        let busy = !w.pending.is_empty() || !w.settling.is_empty();
+        let wait = if busy { Duration::from_millis(300) } else { Duration::from_secs(2) };
         match rx.recv_timeout(wait) {
             Ok(events) => {
                 let changes = events.iter().flat_map(|e| classify(&e.event)).collect();
-                handle_changes(&app, changes, &mut pending);
+                handle_changes(&app, changes, &mut w);
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
         }
-        flush_pending(&app, &mut pending);
+        flush_pending(&app, &mut w.pending, !w.settling.is_empty());
+        flush_settled(&app, &mut w.settling);
     }
 }
 
 #[derive(Default)]
 struct Current {
-    dir: String,
+    roots: Vec<String>,
     enabled: bool,
     /// Keeps the watcher alive; dropping it stops the watch and ends the worker thread.
     handle: Option<Box<dyn Any + Send>>,
@@ -225,23 +364,26 @@ struct Current {
 #[derive(Default)]
 struct WatcherState(Mutex<Current>);
 
-fn config(app: &AppHandle) -> (String, bool) {
+/// (roots, remove_missing_tracks, watch_library_folders)
+fn config(app: &AppHandle) -> (Vec<PathBuf>, bool, bool) {
     let st = app.state::<AppState>();
     let s = st.settings.read();
-    (s.music_dir.clone(), s.remove_missing_tracks)
+    (walk::effective_roots(&s.library_folders, &s.music_dir), s.remove_missing_tracks, s.watch_library_folders)
 }
 
 fn launch(app: &AppHandle) {
-    let (dir, enabled) = config(app);
+    let (roots, remove_missing, watch_library) = config(app);
+    let root_keys: Vec<String> = roots.iter().map(|r| walk::key(&r.to_string_lossy())).collect();
+    let enabled = remove_missing || watch_library;
     let ws = app.state::<WatcherState>();
     let mut g = ws.0.lock();
-    if g.handle.is_some() && g.dir == dir && g.enabled == enabled {
+    if g.handle.is_some() && g.roots == root_keys && g.enabled == enabled {
         return;
     }
     g.handle = None;
-    g.dir = dir.clone();
+    g.roots = root_keys;
     g.enabled = enabled;
-    if !enabled || dir.is_empty() {
+    if !enabled || roots.is_empty() {
         return;
     }
     let (tx, rx) = mpsc::channel();
@@ -254,22 +396,40 @@ fn launch(app: &AppHandle) {
         Ok(d) => d,
         Err(e) => return log::warn!("folder watcher could not start: {e}"),
     };
-    if let Err(e) = deb.watch(Path::new(&dir), RecursiveMode::Recursive) {
-        return log::warn!("folder watcher could not watch {dir}: {e}");
+    let mut watching = 0;
+    for r in &roots {
+        match deb.watch(r, RecursiveMode::Recursive) {
+            Ok(()) => watching += 1,
+            Err(e) => log::warn!("folder watcher could not watch {}: {e}", r.display()),
+        }
     }
-    log::info!("watching {dir} for removed songs");
+    if watching == 0 {
+        return;
+    }
+    log::info!("watching {watching} library folder(s)");
     let h = app.clone();
     std::thread::spawn(move || run(h, rx));
     g.handle = Some(Box::new(deb));
 }
 
+/// Startup check for tracks whose files are gone. With `scan_on_startup` the scan does this
+/// itself (after it saw the new location of moved files), so nothing runs here: removing
+/// before the scan finished would delete moved tracks and their likes and plays. Without it,
+/// a missing file triggers a scan instead of removing right away, for the same reason.
 fn reconcile(app: &AppHandle) {
-    if !config(app).1 {
+    if !flags(app).0 {
         return;
     }
     let st = app.state::<AppState>();
+    if st.settings.read().scan_on_startup {
+        return;
+    }
     match tracks::find_missing(&st.db) {
-        Ok(missing) => removal::remove_or_ask(app, missing, 0),
+        Ok(missing) if !missing.is_empty() => {
+            log::info!("{} tracks have no file; scanning to see whether they moved", missing.len());
+            scan::start(app, false);
+        }
+        Ok(_) => {}
         Err(e) => log::warn!("startup reconciliation failed: {e}"),
     }
 }
@@ -305,7 +465,7 @@ mod tests {
 
     #[test]
     fn audio_filter() {
-        for f in ["a.opus", "a.M4A", "a.mp3", "a.flac", "a.ogg", "a.wav", "a.aac"] {
+        for f in ["a.opus", "a.M4A", "a.mp3", "a.flac", "a.ogg", "a.wav", "a.aac", "a.wma", "a.APE", "a.mka", "a.aiff"] {
             assert!(is_audio(Path::new(f)), "{f}");
         }
         for f in ["a.jpg", "a.txt", "a.part", "a", "a.mp3.tmp"] {
@@ -325,9 +485,11 @@ mod tests {
         assert_eq!(classify(&from), vec![Change::Removed("C:\\m\\a.flac".into())]);
         let to = ev(EventKind::Modify(ModifyKind::Name(RenameMode::To)), &["C:\\m\\a.flac"]);
         assert_eq!(classify(&to), vec![Change::Created("C:\\m\\a.flac".into())]);
-        // plain content modifications are ignored
+        // content modifications of audio files are reported (imports wait for them to settle)
         let md = ev(EventKind::Modify(ModifyKind::Data(notify::event::DataChange::Any)), &["C:\\m\\a.mp3"]);
-        assert!(classify(&md).is_empty());
+        assert_eq!(classify(&md), vec![Change::Modified("C:/m/a.mp3".into())]);
+        let img = ev(EventKind::Modify(ModifyKind::Data(notify::event::DataChange::Any)), &["C:/m/a.jpg"]);
+        assert!(classify(&img).is_empty());
         let cr = ev(EventKind::Create(CreateKind::File), &["C:\\m\\a.mp3"]);
         assert_eq!(classify(&cr), vec![Change::Created("C:\\m\\a.mp3".into())]);
     }
@@ -338,16 +500,33 @@ mod tests {
         assert!(path_under("C:\\Music\\a.mp3", "C:\\Music\\A.MP3"));
         assert!(!path_under("C:\\Music\\Sub", "C:\\Music\\Subway\\a.mp3"));
     }
+    fn mk(id: i64, path: &str, size: u64, mtime_ms: i64) -> Pending {
+        let now = Instant::now();
+        Pending { id, path: path.into(), size, mtime_ms, deadline: now, hard_deadline: now }
+    }
 
     #[test]
     fn rename_pairing() {
-        let mk = |id, path: &str, size| Pending { id, path: path.into(), size, deadline: Instant::now() };
-        let mut pending = vec![mk(1, "C:\\m\\a.mp3", 100), mk(2, "C:\\m\\b.flac", 100), mk(3, "C:\\m\\c.mp3", 200)];
-        assert!(pair_rename(&mut pending, "C:\\x\\new.mp3", 999).is_none());
-        assert!(pair_rename(&mut pending, "C:\\x\\new.opus", 100).is_none());
-        assert_eq!(pair_rename(&mut pending, "C:\\x\\new.MP3", 100).map(|p| p.id), Some(1));
+        let mut pending = vec![mk(1, "C:/m/a.mp3", 100, 0), mk(2, "C:/m/b.flac", 100, 0), mk(3, "C:/m/c.mp3", 200, 0)];
+        assert!(pair_rename(&mut pending, "C:/x/new.mp3", 999, 0).is_none());
+        assert!(pair_rename(&mut pending, "C:/x/new.opus", 100, 0).is_none());
+        assert_eq!(pair_rename(&mut pending, "C:/x/new.MP3", 100, 0).map(|p| p.id), Some(1));
         assert_eq!(pending.len(), 2);
-        assert_eq!(pair_rename(&mut pending, "C:\\x\\n2.mp3", 200).map(|p| p.id), Some(3));
+        assert_eq!(pair_rename(&mut pending, "C:/x/n2.mp3", 200, 0).map(|p| p.id), Some(3));
+    }
+
+    #[test]
+    fn move_pairing_uses_mtime_and_refuses_ambiguity() {
+        // a move keeps size and mtime; a different mtime is a different file
+        let mut pending = vec![mk(1, "C:/m/a.mp3", 100, 5000), mk(2, "C:/m/b.mp3", 100, 7000)];
+        assert!(pair_rename(&mut pending, "C:/m/sub/z.mp3", 100, 9999).is_none());
+        assert_eq!(pair_rename(&mut pending, "C:/m/sub/z.mp3", 100, 7000).map(|p| p.id), Some(2));
+        // two identical candidates and a different name: no pairing (import decides)
+        let mut pending = vec![mk(1, "C:/m/a.mp3", 100, 5000), mk(2, "C:/m/b.mp3", 100, 5000)];
+        assert!(pair_rename(&mut pending, "C:/m/sub/z.mp3", 100, 5000).is_none());
+        assert_eq!(pending.len(), 2);
+        // ... but the same file name resolves it
+        assert_eq!(pair_rename(&mut pending, "C:/m/sub/B.mp3", 100, 5000).map(|p| p.id), Some(2));
     }
 
     /// Real watcher on a temp dir: a rename and a delete must surface as the right changes.

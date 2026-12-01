@@ -45,6 +45,137 @@ pub struct Track {
     /// File extension / codec, e.g. "opus", "m4a", "mp3", "flac".
     pub format: String,
     pub bitrate_kbps: Option<u32>,
+    /// Number of audio files behind this track (usually 1; more when duplicate copies of the
+    /// same song are grouped, see `TrackFile`). `path` is always the primary file.
+    #[serde(default)]
+    pub file_count: u32,
+    /// Online-match state, only for tracks found by the folder scan (source "local"):
+    /// "" = not applicable (downloads), "pending", "matched" (confident automatic match),
+    /// "none" (no confident match: nothing was applied), "manual" (the user picked or cleared it).
+    #[serde(default)]
+    pub match_status: String,
+    /// Source of the applied online match: "deezer" | "itunes"; None when nothing was applied.
+    #[serde(default)]
+    pub match_provider: Option<String>,
+}
+
+/// One audio file of a track. Every track has at least one; the primary one is mirrored in
+/// `Track.path`. Files are never modified by the scanner or matcher.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackFile {
+    pub id: i64,
+    pub track_id: TrackId,
+    pub path: String,
+    /// Lowercase extension, e.g. "flac".
+    pub format: String,
+    pub bitrate_kbps: Option<u32>,
+    pub sample_rate: Option<u32>,
+    pub bit_depth: Option<u32>,
+    pub duration_ms: u64,
+    pub file_size: u64,
+    /// File modification time, Unix epoch ms (used to skip unchanged files on rescans).
+    pub mtime_ms: i64,
+    pub primary: bool,
+    /// The file currently exists on disk.
+    pub available: bool,
+}
+
+/// A possible online match (metadata) for a local track. `id` is "deezer:<id>" or "itunes:<id>".
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct OnlineMatch {
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub album: Option<String>,
+    pub album_artist: Option<String>,
+    pub genre: Option<String>,
+    pub year: Option<i32>,
+    pub track_no: Option<u32>,
+    pub duration_ms: Option<u64>,
+    pub isrc: Option<String>,
+    pub cover_url: Option<String>,
+    /// 0..1 confidence. Automatic matching only applies candidates at or above its threshold.
+    pub score: f32,
+}
+
+// ───────────────────────────── App updates ─────────────────────────────
+
+/// A newer release found by the update check (from the release's `latest.json`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    /// The new version, e.g. "0.2.1".
+    pub version: String,
+    /// The running version.
+    pub current_version: String,
+    /// Release notes (markdown) from `latest.json`, if any.
+    pub notes: Option<String>,
+    /// Publish date (RFC 3339) from `latest.json`, if any.
+    pub date: Option<String>,
+}
+
+/// Update checker state. Emitted as `updates:status`, returned by `updates_status` / `updates_check`.
+/// Checks only notify: nothing is downloaded or installed until the user calls `updates_install`.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateStatus {
+    /// "idle" | "checking" | "downloading" | "installing"
+    pub phase: String,
+    /// Newer version found by the last successful check; None = up to date (or never checked).
+    pub available: Option<UpdateInfo>,
+    /// Version the user chose to skip; the quiet notice stays hidden for exactly that version.
+    pub skipped_version: Option<String>,
+    /// Unix ms of the last check that reached the server.
+    pub last_check_at: Option<i64>,
+    /// Error of the last check or install attempt (offline etc.); cleared by the next success.
+    pub last_error: Option<String>,
+    /// Download progress 0..=1 while phase == "downloading".
+    pub progress: f32,
+}
+
+/// Running version and the version that ran before it (for the once-per-update changelog).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionInfo {
+    pub current: String,
+    /// Version of the previous launch; None on a fresh install. Same as `current` when not updated.
+    pub previous: Option<String>,
+}
+
+/// Folder scan + online matching progress. Emitted as `library:scan`, returned by `library_scan_status`.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanStatus {
+    /// "idle" | "scanning" | "matching"
+    pub phase: String,
+    /// Audio files found so far in this scan.
+    pub files_seen: u32,
+    /// Files read so far (new or changed ones; unchanged files are skipped quickly).
+    pub files_processed: u32,
+    pub added: u32,
+    pub updated: u32,
+    /// Files grouped under an existing track as an extra copy.
+    pub grouped: u32,
+    /// Tracks removed because their files are gone or outside every library folder.
+    pub removed: u32,
+    /// Files that could not be read (unsupported or corrupt).
+    pub failed: u32,
+    pub match_done: u32,
+    pub match_total: u32,
+    pub matched: u32,
+    /// The file or track currently being processed (for display).
+    pub current: Option<String>,
+    /// Library folders that could not be opened (unplugged drive, no permission).
+    pub unavailable_folders: Vec<String>,
+    /// Files whose format needs ffmpeg to play (e.g. WMA, APE) while ffmpeg is not installed.
+    pub needs_ffmpeg: u32,
+    /// Cloud-only files (OneDrive "online-only" placeholders) skipped so the scan does not
+    /// download them. They are picked up once they are available offline.
+    pub skipped_cloud: u32,
+    /// Unix ms when the last scan finished.
+    pub last_scan_at: Option<i64>,
 }
 
 /// Used by the download module to insert a finished download.
@@ -543,6 +674,17 @@ pub enum AudioFormat {
 pub struct Settings {
     // Library / downloads
     pub music_dir: String,
+    /// Folders scanned (recursively) for existing music. Default: the Windows Music folder.
+    /// Downloads go to `music_dir` and are always part of the library either way.
+    pub library_folders: Vec<String>,
+    /// Scan the library folders when the app starts.
+    pub scan_on_startup: bool,
+    /// Import new and changed audio files in the library folders while the app runs.
+    pub watch_library_folders: bool,
+    /// Look up scanned songs online (Deezer, iTunes) and fill in missing info. Never changes files.
+    pub match_online: bool,
+    /// Group copies of the same song (same ISRC, or same title + artist + length) into one track.
+    pub group_duplicates: bool,
     /// Remove tracks from the library when their files are deleted outside the app.
     pub remove_missing_tracks: bool,
     pub download_format: AudioFormat,
@@ -597,6 +739,12 @@ pub struct Settings {
     /// Shared secret the extension sends in `X-Foxtrot-Token` (generated on first run).
     pub bridge_token: String,
 
+    // Updates
+    /// Quietly check for a new version at startup and every 12 hours. Never installs by itself.
+    pub check_updates: bool,
+    /// Show the changelog once on the first launch after an update.
+    pub show_changelog: bool,
+
     // Appearance
     /// "dark" | "light" | "system"
     pub theme: String,
@@ -611,6 +759,11 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             music_dir: String::new(), // filled at startup with <Music>/Foxtrot
+            library_folders: Vec::new(), // filled on first load with the Windows Music folder
+            scan_on_startup: true,
+            watch_library_folders: true,
+            match_online: true,
+            group_duplicates: true,
             remove_missing_tracks: true,
             download_format: AudioFormat::Opus,
             mp3_bitrate: 320,
@@ -646,6 +799,8 @@ impl Default for Settings {
             bridge_enabled: true,
             bridge_port: 47823,
             bridge_token: String::new(),
+            check_updates: true,
+            show_changelog: true,
             theme: "dark".into(),
             accent_color: "auto".into(),
             compact_mode: false,

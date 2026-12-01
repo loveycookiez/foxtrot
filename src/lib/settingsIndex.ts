@@ -11,7 +11,7 @@ const E = (section: string, sectionLabel: string, items: [string, string?][]): S
 
 export const SETTINGS_INDEX: SettingEntry[] = [
   ...E('library', 'Library & Downloads', [
-    ['Music folder', 'directory path download location'], ['Remove deleted songs', 'missing cleanup'], ['Clean up missing songs', 'orphan'],
+    ['Library folders', 'scan music folder add watch subfolders'], ['Scan now', 'rescan full library'], ['Scan on startup'], ['Watch folders for new files'], ['Match songs online', 'deezer itunes tags'], ['Group duplicate copies', 'same song files'], ['Download folder', 'music directory path download location'], ['Remove deleted songs', 'missing cleanup'], ['Clean up missing songs', 'orphan'],
     ['Download format', 'opus m4a mp3 flac codec'], ['MP3 bitrate', 'kbps quality'], ['Filename template', 'naming artist title'],
     ['Concurrent downloads', 'parallel speed'], ['Matching accuracy', 'auto-accept threshold score review'], ['Prefer YouTube Music', 'official'],
     ['Skip duplicates', 'existing'], ['Embed cover art', 'tags artwork'], ['Embed lyrics', 'tags'], ['Spotify credentials', 'client id secret api'],
@@ -36,7 +36,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     ['Track list columns', 'table'],
   ]),
   ...E('plugins', 'Plugins', [['Plugins', 'extensions enable disable addons']]),
-  ...E('about', 'About', [['About Foxtrot', 'version paths data folder']]),
+  ...E('about', 'About', [['About Foxtrot', 'version paths data folder'], ['Check for updates automatically', 'update new version startup'], ['Check now', 'update latest version'], ["Show what's new after updating", 'changelog release notes'], ['View changelog', 'release notes history versions']]),
 ]
 
 export function searchSettings(q: string, limit = 8): SettingEntry[] {

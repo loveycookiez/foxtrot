@@ -39,7 +39,13 @@ class UI {
   appearance = $state(false)
   /** What's new / onboarding dialog. */
   whatsNew = $state(false)
+  /** Update details dialog (opened by clicking the quiet notice). */
+  updateModal = $state(false)
+  /** Changelog dialog: versions newer than `since` (null = all). */
+  changelog = $state<{ since: string | null; title?: string } | null>(null)
   tagEditor = $state<Track | null>(null)
+  /** Track whose online match is being chosen (Find match dialog). */
+  matchTrack = $state<Track | null>(null)
   reviewJobId = $state<string | null>(null)
   confirmState = $state<ConfirmState | null>(null)
   promptState = $state<PromptState | null>(null)
