@@ -1,6 +1,6 @@
 # Foxtrot
 
-Foxtrot is a local music player and downloader for Windows. It plays your library with a Rust audio engine, fetches tracks from YouTube, YouTube Music and SoundCloud (and Spotify metadata matched to YouTube), and keeps lyrics, cover art and listening stats together in one place. It is built with Tauri 2, a Rust backend and a Svelte 5 + TypeScript frontend.
+Foxtrot is a local music player and downloader for Windows and Linux. It plays your library with a Rust audio engine, fetches tracks from YouTube, YouTube Music and SoundCloud (and Spotify metadata matched to YouTube), and keeps lyrics, cover art and listening stats together in one place. It is built with Tauri 2, a Rust backend and a Svelte 5 + TypeScript frontend.
 
 ## Download
 
@@ -8,9 +8,11 @@ Grab the latest Windows installer (`Foxtrot_x.y.z_x64-setup.exe`) from the [Rele
 
 Windows SmartScreen may warn that the app is from an unknown publisher, because the installer is not code-signed. Click **More info → Run anyway**.
 
+On Linux (x86-64), download `Foxtrot_x.y.z_amd64.AppImage`, make it executable (`chmod +x`) and run it. The AppImage updates itself from inside Foxtrot. A `.deb` package is also available for Debian and Ubuntu; it shows a notice when a new version is out, and you install the new `.deb` yourself. The tray icon needs AppIndicator support (on stock GNOME, the "AppIndicator and KStatusNotifierItem Support" extension). Global hotkeys only work in X11 sessions; Wayland doesn't allow them.
+
 ## Features
 
-- **Your existing music:** Foxtrot scans your Windows Music folder (and any other folders you add), including all subfolders, and keeps watching them for new songs. It reads MP3, FLAC, M4A (AAC and ALAC), OGG, Opus, WAV, AIFF, AAC, WebM and MKA itself, and WMA, APE, WavPack, Musepack, TTA, AC3 and DSD through ffmpeg. Copies of the same song are grouped into one entry, playing the best-quality copy. Songs are matched online (Deezer, iTunes) only when the match is certain, which fills in missing album, year, genre and cover art. Foxtrot never changes, moves or renames these files.
+- **Your existing music:** Foxtrot scans your Music folder (and any other folders you add), including all subfolders, and keeps watching them for new songs. It reads MP3, FLAC, M4A (AAC and ALAC), OGG, Opus, WAV, AIFF, AAC, WebM and MKA itself, and WMA, APE, WavPack, Musepack, TTA, AC3 and DSD through ffmpeg. Copies of the same song are grouped into one entry, playing the best-quality copy. Songs are matched online (Deezer, iTunes) only when the match is certain, which fills in missing album, year, genre and cover art. Foxtrot never changes, moves or renames these files.
 - **Library and playlists:** manual playlists with ordering and custom cover images (or automatic collages), smart playlists driven by rules (seeded defaults include Most Played, Recently Added, Favorites and Never Played), and M3U import and export.
 - **Discover:** recommendations built from your own listening (completion, recency, favourites, skips) and Deezer's related artists, radios and new releases, with 30-second previews and one-click downloads.
 - **Synced lyrics** from LRCLIB, NetEase, Kugou and YouTube captions, with a manual search picker, edits and timing offsets.
@@ -22,14 +24,14 @@ Windows SmartScreen may warn that the app is from an unknown publisher, because 
 - **Listening stats:** overview by range, play history and streaks.
 - **Radio and suggestions:** local radio from a similarity mix, and online suggestions.
 - **Rearrangeable UI:** drag-to-reorder sidebar and home widgets, resizable side panels, and configurable track list columns.
-- **Mini-player**, **Windows media keys** and flyout integration, **Discord presence**, and a system tray icon.
+- **Mini-player**, **media keys** and now-playing integration (the Windows media flyout, MPRIS on Linux), **Discord presence**, and a system tray icon.
 
 ## Prerequisites
 
 - [Rust](https://rustup.rs/) (stable)
 - [Node.js](https://nodejs.org/) 20 or newer
-- [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) runtime (preinstalled on most up-to-date Windows 10 and 11 machines)
-- Microsoft C++ Build Tools with the MSVC toolchain (installed through Visual Studio Build Tools, workload "Desktop development with C++")
+- Windows: the [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) runtime (preinstalled on most up-to-date Windows 10 and 11 machines) and Microsoft C++ Build Tools with the MSVC toolchain (installed through Visual Studio Build Tools, workload "Desktop development with C++")
+- Linux: the [Tauri system packages](https://v2.tauri.app/start/prerequisites/#linux) plus the ALSA and D-Bus headers. On Debian/Ubuntu: `libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libdbus-1-dev pkg-config`
 
 ## Getting started
 
@@ -37,10 +39,10 @@ Windows SmartScreen may warn that the app is from an unknown publisher, because 
 npm install
 npm run app:dev       # run the app in development mode (no auto-restart)
 npm run app:build     # build src-tauri/target/release/foxtrot.exe for everyday use
-npm run tauri build   # produce a release build and installers
+npm run tauri build   # produce a release build and installers (Linux: AppImage and .deb)
 ```
 
-`yt-dlp` and `ffmpeg` are not bundled. Foxtrot downloads them automatically on first use into the app data folder, and you can update them from Settings. Your existing music shows up without them; ffmpeg is only needed to download songs and to play the less common formats listed above (WMA, APE and so on).
+`yt-dlp` and `ffmpeg` are not bundled. Foxtrot downloads them automatically on first use into the app data folder, and you can update them from Settings. On Linux, `ffmpeg` and `ffprobe` from your system (`PATH`) are used when installed, and so is a system `yt-dlp` until Foxtrot has downloaded its own copy. Your existing music shows up without them; ffmpeg is only needed to download songs and to play the less common formats listed above (WMA, APE and so on).
 
 ## Optional setup
 
