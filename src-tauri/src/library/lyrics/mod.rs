@@ -207,7 +207,15 @@ pub(crate) fn tools_dir() -> PathBuf {
     if let Some(p) = TOOLS_DIR.get() {
         return p.clone();
     }
+    #[cfg(windows)]
     let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    // Tauri's app data dir on Linux: $XDG_DATA_HOME, else ~/.local/share.
+    #[cfg(not(windows))]
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+        .unwrap_or_else(std::env::temp_dir);
     base.join("app.foxtrot.player").join("tools")
 }
 

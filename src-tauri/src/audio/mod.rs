@@ -183,7 +183,7 @@ impl PlayerHandle {
         {
             use tauri::Manager;
             if let Ok(dir) = app.path().app_data_dir() {
-                ffdec::set_ffmpeg_path(dir.join("tools").join("ffmpeg.exe"));
+                ffdec::set_ffmpeg_path(crate::download::tools::tool_in(&dir.join("tools"), crate::download::tools::FFMPEG_EXE));
             }
         }
         let (tx, rx) = mpsc::channel::<Cmd>();

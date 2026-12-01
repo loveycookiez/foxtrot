@@ -37,7 +37,6 @@ regex = "1.13.2"
 strsim = "0.11.1"
 unicode-normalization = "0.1.26"
 url = "2.5.9"
-zip = "9.9.0"
 image = "0.25.10"
 lofty = "0.25.5"
 symphonia = { version = "0.6.1", features = ["all"] }
@@ -58,3 +57,10 @@ tauri-plugin-clipboard-manager = "2.5.0"
 sha2 = "0.10"
 walkdir = "2.5.1"
 tauri-plugin-updater = "2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+lzma-rust2 = { version = "0.25.0", default-features = false, features = ["std", "xz"] }
+tar = "0.4.46"
+
+[target."cfg(windows)".dependencies]
+zip = "9.9.0"

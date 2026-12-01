@@ -518,7 +518,7 @@ impl Inner {
             .args(["-f", selector, "-x", "--audio-format", fmt])
             .args(["--progress-template", "download:RSPROG|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s"])
             .arg("--ffmpeg-location")
-            .arg(&self.ctx.paths.tools_dir)
+            .arg(tools::ffmpeg_dir(&self.ctx.paths))
             .arg("-P")
             .arg(dir)
             .args(["-o", "%(id)s.%(ext)s"]);

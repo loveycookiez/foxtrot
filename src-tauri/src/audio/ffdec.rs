@@ -9,6 +9,7 @@ use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError, TryRecvError};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+#[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// Bytes per chunk read from ffmpeg's stdout.
 const CHUNK_BYTES: usize = 64 * 1024;
@@ -20,7 +21,7 @@ const STALL_LIMIT: Duration = Duration::from_secs(15);
 
 static FFMPEG: OnceLock<PathBuf> = OnceLock::new();
 
-/// Set once at startup (`<app_data>/tools/ffmpeg.exe`).
+/// Set once at startup (`<app_data>/tools/ffmpeg.exe`; on Linux the `ffmpeg` on `PATH` if any).
 pub fn set_ffmpeg_path(p: PathBuf) {
     let _ = FFMPEG.set(p);
 }
