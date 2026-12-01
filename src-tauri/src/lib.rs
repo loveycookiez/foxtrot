@@ -72,6 +72,31 @@ fn quit_app(app: &AppHandle) {
     app.exit(0);
 }
 
+/// Unix: SIGTERM (logout, shutdown, `kill`) and SIGINT (Ctrl+C) quit like the tray's Quit, so
+/// the queue and position are saved instead of the process just ending. A second signal while
+/// quitting is ignored; the watchdog in `quit_app` still guarantees the exit.
+#[cfg(unix)]
+fn handle_quit_signals(app: &AppHandle) {
+    use tokio::signal::unix::{signal, SignalKind};
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let (mut term, mut int) = match (signal(SignalKind::terminate()), signal(SignalKind::interrupt())) {
+            (Ok(t), Ok(i)) => (t, i),
+            (Err(e), _) | (_, Err(e)) => {
+                log::warn!("can't listen for quit signals: {e}");
+                return;
+            }
+        };
+        let name = tokio::select! {
+            _ = term.recv() => "SIGTERM",
+            _ = int.recv() => "SIGINT",
+        };
+        log::info!("{name} received: saving the session and quitting");
+        // quit_app blocks while the audio thread saves the session.
+        let _ = tauri::async_runtime::spawn_blocking(move || quit_app(&app)).await;
+    });
+}
+
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let toggle = MenuItem::with_id(app, "toggle", "Play / Pause", true, None::<&str>)?;
     let next = MenuItem::with_id(app, "next", "Next", true, None::<&str>)?;
@@ -156,6 +181,8 @@ pub fn run() {
             library::scan::init(&handle);
             updater::init(&handle);
             setup_tray(&handle)?;
+            #[cfg(unix)]
+            handle_quit_signals(&handle);
             Ok(())
         })
         .on_window_event(|window, event| {
