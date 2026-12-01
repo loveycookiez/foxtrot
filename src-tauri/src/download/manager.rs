@@ -527,6 +527,7 @@ impl Inner {
         }
         // `--` ends option parsing: a hostile URL can never be read as a yt-dlp option.
         cmd.arg("--").arg(url).stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(Stdio::null());
+        own_process_group(&mut cmd);
         let mut child = cmd.spawn().map_err(|e| Stop::Error(format!("could not start yt-dlp: {e}")))?;
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
@@ -849,7 +850,15 @@ fn prune_ids(mut jobs: Vec<(String, i64, bool)>, keep: usize) -> Vec<String> {
     jobs.into_iter().take(extra).map(|j| j.0).collect()
 }
 
-/// Kill yt-dlp and the ffmpeg children it spawned (a plain kill leaves them running on Windows).
+/// Unix: start the child as the leader of a new process group, so `kill_tree` can stop the
+/// ffmpeg processes yt-dlp spawns. Windows: nothing to do (`taskkill /T` follows the tree).
+fn own_process_group(_cmd: &mut tokio::process::Command) {
+    #[cfg(unix)]
+    _cmd.process_group(0);
+}
+
+/// Kill yt-dlp and the ffmpeg children it spawned (a plain kill leaves them running).
+/// The child must have been started with `own_process_group`.
 async fn kill_tree(child: &mut tokio::process::Child) {
     #[cfg(windows)]
     if let Some(pid) = child.id() {
@@ -857,11 +866,45 @@ async fn kill_tree(child: &mut tokio::process::Child) {
         c.args(["/PID", &pid.to_string(), "/T", "/F"]).creation_flags(tools::CREATE_NO_WINDOW);
         let _ = c.output().await;
     }
+    #[cfg(unix)]
+    if let Some(pid) = child.id().and_then(|p| i32::try_from(p).ok()).filter(|p| *p > 1) {
+        // The child is still unreaped (we hold it), so its pid, which is also the group id,
+        // cannot have been reused. A negative pid signals the whole group.
+        unsafe {
+            libc::kill(-pid, libc::SIGKILL);
+        }
+    }
     let _ = child.kill().await;
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Stopping a download must also stop what yt-dlp started (ffmpeg), not just yt-dlp.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn kill_tree_stops_grandchildren() {
+        let mut cmd = tokio::process::Command::new("sh");
+        // The grandchild ignores SIGTERM/SIGINT like a busy ffmpeg might; only SIGKILL works.
+        cmd.args(["-c", "sh -c 'trap \"\" TERM INT; exec sleep 30' & echo $!; wait"]).stdout(Stdio::piped()).kill_on_drop(true);
+        own_process_group(&mut cmd);
+        let mut child = cmd.spawn().unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        let grandchild: i32 = lines.next_line().await.unwrap().unwrap().trim().parse().unwrap();
+        let alive = |pid: i32| {
+            // gone, or a zombie waiting for init to reap it
+            std::fs::read_to_string(format!("/proc/{pid}/stat"))
+                .map(|s| s.rsplit(')').next().map(|r| r.trim_start().starts_with('Z')) != Some(true))
+                .unwrap_or(false)
+        };
+        assert!(alive(grandchild));
+        kill_tree(&mut child).await;
+        let t = Instant::now();
+        while alive(grandchild) && t.elapsed() < Duration::from_secs(5) {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert!(!alive(grandchild), "grandchild {grandchild} survived kill_tree");
+    }
 
     #[test]
     fn prune_keeps_newest_finished_and_all_active() {

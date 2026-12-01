@@ -62,5 +62,8 @@ tauri-plugin-updater = "2"
 lzma-rust2 = { version = "0.25.0", default-features = false, features = ["std", "xz"] }
 tar = "0.4.46"
 
+[target."cfg(unix)".dependencies]
+libc = "0.2.191"
+
 [target."cfg(windows)".dependencies]
 zip = "9.9.0"
