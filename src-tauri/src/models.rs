@@ -114,6 +114,10 @@ pub struct UpdateInfo {
     pub notes: Option<String>,
     /// Publish date (RFC 3339) from `latest.json`, if any.
     pub date: Option<String>,
+    /// Set when this copy can't install updates itself (Linux outside an AppImage, e.g. a .deb
+    /// install): the release page to download the new version from. None on Windows.
+    #[serde(default)]
+    pub manual_download_url: Option<String>,
 }
 
 /// Update checker state. Emitted as `updates:status`, returned by `updates_status` / `updates_check`.

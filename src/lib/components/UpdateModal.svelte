@@ -2,10 +2,13 @@
   import Modal from './Modal.svelte'
   import { updates } from '../stores/updates.svelte'
   import { ui } from '../stores/ui.svelte'
+  import { openExternal } from '../util/win'
 
   const a = $derived(updates.available)
   const st = $derived(updates.status)
   const busy = $derived(updates.busy)
+  /** No in-app install for this copy (e.g. a Linux .deb): offer the release page instead. */
+  const manualUrl = $derived(a?.manualDownloadUrl ?? null)
 
   /** Release notes (markdown) as plain headings / bullets / paragraphs. No HTML is ever injected. */
   const lines = $derived.by(() => {
@@ -41,6 +44,8 @@
     {#if st.phase === 'downloading' || st.phase === 'installing'}
       <div class="bar" role="progressbar" aria-valuenow={Math.round(st.progress * 100)} aria-valuemin="0" aria-valuemax="100"><i style:width={st.phase === 'installing' ? '100%' : st.progress * 100 + '%'}></i></div>
       <p class="dim small">{st.phase === 'installing' ? 'Installing. Foxtrot will reopen in a moment…' : `Downloading… ${Math.round(st.progress * 100)}%`}</p>
+    {:else if manualUrl}
+      <p class="dim small hint">This copy of Foxtrot can't update itself. Download the new version from the release page and install it the same way as before. Your library and settings are kept.</p>
     {:else}
       <p class="dim small hint">Foxtrot will close, install the update and reopen. Your library and settings are kept.</p>
     {/if}
@@ -49,7 +54,11 @@
   {#snippet footer()}
     <button class="btn" onclick={skip} disabled={busy}>Skip this version</button>
     <button class="btn" onclick={later} disabled={busy}>Later</button>
-    <button class="btn primary" onclick={() => updates.install()} disabled={busy || !a}>Update and restart</button>
+    {#if manualUrl}
+      <button class="btn primary" onclick={() => openExternal(manualUrl)} disabled={!a}>Download</button>
+    {:else}
+      <button class="btn primary" onclick={() => updates.install()} disabled={busy || !a}>Update and restart</button>
+    {/if}
   {/snippet}
 </Modal>
 

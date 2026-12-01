@@ -19,6 +19,7 @@ const KV_LAST_CHECK: &str = "updates_last_check_at";
 const LEGACY_VERSION: &str = "0.1.0";
 const CHECK_INTERVAL_MS: i64 = 12 * 60 * 60 * 1000;
 const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
+const RELEASES_URL: &str = "https://github.com/loveycookiez/foxtrot/releases";
 
 static VERSION: OnceLock<VersionInfo> = OnceLock::new();
 
@@ -155,8 +156,27 @@ async fn run_check(app: &AppHandle) -> Result<Option<Update>, String> {
     }
 }
 
+/// Can this copy install an update itself? Windows: yes (NSIS). Linux: only when running as an
+/// AppImage (`APPIMAGE` is set by its runtime); a .deb or other install is updated by the user.
+fn can_self_install() -> bool {
+    can_self_install_with(std::env::var_os("APPIMAGE").is_some_and(|v| !v.is_empty()))
+}
+
+fn can_self_install_with(_appimage: bool) -> bool {
+    #[cfg(target_os = "linux")]
+    return _appimage;
+    #[cfg(not(target_os = "linux"))]
+    true
+}
+
+/// Release page for `version`, offered instead of the in-app install when that isn't possible.
+fn manual_url(version: &str, self_install: bool) -> Option<String> {
+    (!self_install).then(|| format!("{RELEASES_URL}/tag/v{version}"))
+}
+
 fn to_info(u: &Update) -> UpdateInfo {
     UpdateInfo {
+        manual_download_url: manual_url(&u.version, can_self_install()),
         version: u.version.clone(),
         current_version: u.current_version.clone(),
         notes: u.body.clone(),
@@ -213,6 +233,10 @@ pub async fn install(app: &AppHandle) -> AppResult<()> {
 }
 
 async fn install_inner(app: &AppHandle) -> AppResult<()> {
+    if !can_self_install() {
+        // The UI offers the release page instead; never run a package manager (no pkexec).
+        return Err(AppError::Other("This copy of Foxtrot can't update itself. Download the update from the release page.".into()));
+    }
     let mut pending = PENDING.lock().clone();
     if pending.is_none() {
         update(app, true, |s| s.phase = "checking".into());
@@ -268,6 +292,25 @@ pub fn skip(app: &AppHandle, version: Option<String>) -> UpdateStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn self_install_and_release_link() {
+        #[cfg(target_os = "linux")]
+        {
+            assert!(can_self_install_with(true));
+            assert!(!can_self_install_with(false));
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            assert!(can_self_install_with(true));
+            assert!(can_self_install_with(false));
+        }
+        assert_eq!(manual_url("0.2.1", true), None);
+        assert_eq!(
+            manual_url("0.2.1", false).as_deref(),
+            Some("https://github.com/loveycookiez/foxtrot/releases/tag/v0.2.1")
+        );
+    }
 
     #[test]
     fn fresh_db_has_no_previous() {

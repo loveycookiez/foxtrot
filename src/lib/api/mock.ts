@@ -275,7 +275,7 @@ function lyricsFor(id: number): T.Lyrics {
 const qs = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams()
 let updSt: T.UpdateStatus = {
   phase: 'idle', skippedVersion: null, lastCheckAt: Date.now() - 3 * 3600_000, lastError: null, progress: 0,
-  available: qs.has('update') ? { version: '0.2.1', currentVersion: '0.2.0', date: '2026-12-10', notes: '### Fixed\n- Songs with very long titles no longer overflow the player bar.\n- Scanning a disconnected drive is faster.\n\n### New\n- Small polish to the update notice.' } : null,
+  available: qs.has('update') ? { version: '0.2.1', currentVersion: '0.2.0', date: '2026-12-10', notes: '### Fixed\n- Songs with very long titles no longer overflow the player bar.\n- Scanning a disconnected drive is faster.\n\n### New\n- Small polish to the update notice.', manualDownloadUrl: qs.has('manualUpdate') ? 'https://github.com/loveycookiez/foxtrot/releases/tag/v0.2.1' : null } : null,
 }
 let updTimer: ReturnType<typeof setInterval> | null = null
 function pushUpd() { emit('updates:status', structuredClone(updSt)) }

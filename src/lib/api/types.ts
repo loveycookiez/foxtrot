@@ -323,6 +323,9 @@ export interface UpdateInfo {
   /** Release notes (markdown) from latest.json. */
   notes: string | null
   date: string | null
+  /** Set when this copy can't update itself (Linux outside an AppImage, e.g. a .deb install):
+   *  the release page to download the new version from. Absent/null on Windows. */
+  manualDownloadUrl?: string | null
 }
 export interface UpdateStatus {
   phase: 'idle' | 'checking' | 'downloading' | 'installing'
