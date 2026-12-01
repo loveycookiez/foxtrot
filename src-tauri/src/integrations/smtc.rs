@@ -60,12 +60,13 @@ impl Media {
     }
 
     fn create(&mut self) -> Option<MediaControls> {
-        let hwnd = self.app.get_webview_window("main")?.hwnd().ok()?;
-        let cfg = PlatformConfig {
-            display_name: "Foxtrot",
-            dbus_name: "app.foxtrot.player",
-            hwnd: Some(hwnd.0 as _),
-        };
+        // SMTC on Windows needs the main window's HWND. On Linux souvlaki talks MPRIS over
+        // D-Bus (`dbus_name`) and needs no window.
+        #[cfg(windows)]
+        let hwnd: Option<*mut std::ffi::c_void> = Some(self.app.get_webview_window("main")?.hwnd().ok()?.0 as _);
+        #[cfg(not(windows))]
+        let hwnd: Option<*mut std::ffi::c_void> = None;
+        let cfg = PlatformConfig { display_name: "Foxtrot", dbus_name: "app.foxtrot.player", hwnd };
         let mut c = MediaControls::new(cfg).map_err(|e| log::warn!("SMTC unavailable: {e:?}")).ok()?;
         let app = self.app.clone();
         c.attach(move |ev| handle_event(&app, ev)).map_err(|e| log::warn!("SMTC attach failed: {e:?}")).ok()?;
