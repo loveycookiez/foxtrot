@@ -104,7 +104,7 @@ fn verify(actual: &str, expected: &str, dest: &Path, label: &str) -> AppResult<(
 }
 
 pub fn ytdlp_path(p: &Paths) -> PathBuf {
-    tool_in(&p.tools_dir, YTDLP_EXE)
+    ytdlp_in(&p.tools_dir)
 }
 pub fn ffmpeg_path(p: &Paths) -> PathBuf {
     tool_in(&p.tools_dir, FFMPEG_EXE)
@@ -119,8 +119,26 @@ pub fn ffmpeg_dir(p: &Paths) -> PathBuf {
     ffmpeg_path(p).parent().map(Path::to_path_buf).unwrap_or_else(|| p.tools_dir.clone())
 }
 
-/// The tool `name` to run. Windows: always `<tools_dir>/<name>`. Linux: the copy on `PATH` when
-/// there is one (distro packages), else `<tools_dir>/<name>` (which may not exist yet).
+/// The yt-dlp to run: the app's own copy in `tools_dir` when it exists (it can update itself,
+/// and YouTube breaks old versions quickly). Linux only: else the one on `PATH`. Else the own
+/// path, which may not exist yet. Windows: always `<tools_dir>/yt-dlp.exe`.
+pub fn ytdlp_in(tools_dir: &Path) -> PathBuf {
+    ytdlp_with_path_var(tools_dir, std::env::var_os("PATH").as_deref())
+}
+
+fn ytdlp_with_path_var(tools_dir: &Path, _path_var: Option<&std::ffi::OsStr>) -> PathBuf {
+    let own = tools_dir.join(YTDLP_EXE);
+    #[cfg(not(windows))]
+    if !own.is_file() {
+        if let Some(system) = find_in_path_var(_path_var, YTDLP_EXE) {
+            return system;
+        }
+    }
+    own
+}
+
+/// ffmpeg / ffprobe to run. Windows: always `<tools_dir>/<name>`. Linux: the copy on `PATH`
+/// when there is one (distro packages), else `<tools_dir>/<name>` (which may not exist yet).
 pub fn tool_in(tools_dir: &Path, name: &str) -> PathBuf {
     #[cfg(not(windows))]
     if let Some(p) = find_in_path_var(std::env::var_os("PATH").as_deref(), name) {
@@ -138,12 +156,6 @@ fn find_in_path_var(path_var: Option<&std::ffi::OsStr>, name: &str) -> Option<Pa
         .filter(|d| d.is_absolute())
         .map(|d| d.join(name))
         .find(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0))
-}
-
-/// True when `exe` is not our own copy in `tools_dir` (Linux: it was found on `PATH`, so the
-/// system package manager owns and updates it).
-fn is_system_tool(exe: &Path, tools_dir: &Path) -> bool {
-    !exe.starts_with(tools_dir)
 }
 
 /// Downloaded binaries need the executable bit on Unix.
@@ -226,13 +238,10 @@ async fn download_file(ctx: &Ctx, url: &str, dest: &Path, tool: &str, label: &st
     Ok(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// Install or update the app's own yt-dlp. Never touches a system yt-dlp (Linux): when only that
+/// one exists, this downloads the own copy, which is then preferred (see `ytdlp_in`).
 async fn install_ytdlp(ctx: &Ctx) -> AppResult<()> {
-    let exe = ytdlp_path(&ctx.paths);
-    if is_system_tool(&exe, &ctx.paths.tools_dir) {
-        // A distro yt-dlp refuses `-U`, and a downloaded copy would be shadowed by it anyway.
-        progress(ctx, "yt-dlp", 1.0, "Using yt-dlp from your system. Update it with your package manager.");
-        return Ok(());
-    }
+    let exe = ctx.paths.tools_dir.join(YTDLP_EXE);
     if exe.exists() {
         progress(ctx, "yt-dlp", 0.1, "Updating yt-dlp");
         let out = command(&exe).arg("-U").output().await;
@@ -434,13 +443,26 @@ mod tests {
         assert_eq!(t("ffmpeg"), None);
     }
 
+    /// yt-dlp: own copy first, the system one only as a fallback.
+    #[cfg(not(windows))]
     #[test]
-    fn system_tools() {
-        use super::is_system_tool;
-        use std::path::Path;
-        let tools = Path::new("/data/app.foxtrot.player/tools");
-        assert!(!is_system_tool(&tools.join("yt-dlp"), tools));
-        assert!(is_system_tool(Path::new("/usr/bin/yt-dlp"), tools));
+    fn ytdlp_prefers_own_copy() {
+        use std::os::unix::fs::PermissionsExt;
+        let base = std::env::temp_dir().join(format!("foxtrot-ytdlp-{}", uuid::Uuid::new_v4().simple()));
+        let (tools, bin) = (base.join("tools"), base.join("bin"));
+        std::fs::create_dir_all(&tools).unwrap();
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join("yt-dlp"), b"x").unwrap();
+        std::fs::set_permissions(bin.join("yt-dlp"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        let var = std::env::join_paths([&bin]).unwrap();
+        let only_system = super::ytdlp_with_path_var(&tools, Some(&var));
+        let neither = super::ytdlp_with_path_var(&tools, None);
+        std::fs::write(tools.join("yt-dlp"), b"x").unwrap();
+        let both = super::ytdlp_with_path_var(&tools, Some(&var));
+        let _ = std::fs::remove_dir_all(&base);
+        assert_eq!(only_system, bin.join("yt-dlp"));
+        assert_eq!(neither, tools.join("yt-dlp"));
+        assert_eq!(both, tools.join("yt-dlp"));
     }
 
     #[cfg(not(windows))]

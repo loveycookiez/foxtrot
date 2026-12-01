@@ -497,7 +497,7 @@ fn is_youtube_url(u: &str) -> bool {
 /// Manual subtitles through yt-dlp (auto-generated captions are deliberately not requested).
 pub async fn youtube(req: &Req) -> AppResult<Vec<LyricsCandidate>> {
     let Some(url) = req.source_url.as_deref().filter(|u| is_youtube_url(u) && crate::download::is_http_url(u)) else { return Ok(vec![]) };
-    let exe = crate::download::tools::tool_in(&super::tools_dir(), crate::download::tools::YTDLP_EXE);
+    let exe = crate::download::tools::ytdlp_in(&super::tools_dir());
     if !exe.exists() {
         return Ok(vec![]);
     }
