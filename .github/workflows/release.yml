@@ -1,10 +1,9 @@
 name: Release
 
-# Push a version tag (e.g. `git tag v0.1.0 && git push origin v0.1.0`) to build the Windows
-# installer on GitHub and publish it as a release.
+# Manual only. Releases are built and signed locally (`npm run release:build`), because the
+# updater signing key is not stored on GitHub. Pushing a version tag no longer triggers this;
+# a manual run would also need the TAURI_SIGNING_PRIVATE_KEY secret.
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
 
 permissions:
