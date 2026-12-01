@@ -4,7 +4,7 @@ import { definePlugin } from '../types'
 export default definePlugin({
   id: 'global-hotkeys',
   name: 'Global hotkeys',
-  description: 'Control playback from anywhere in Windows, even while Foxtrot is in the background.',
+  description: 'Control playback from anywhere, even while Foxtrot is in the background. On Linux this needs an X11 session; Wayland doesn\'t allow global hotkeys.',
   category: 'qol',
   icon: Keyboard,
   version: '1.0.0',

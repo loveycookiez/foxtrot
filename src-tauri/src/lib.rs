@@ -135,7 +135,33 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// Linux X11: WebKitGTK's DMA-BUF renderer leaves the window blank on some drivers (seen with
+/// NVIDIA's proprietary driver under X11/XWayland: "Failed to create GBM buffer"). Turn it off
+/// for X11 sessions unless the user set the variable. Wayland renders fine and keeps it.
+#[cfg(target_os = "linux")]
+fn webkit_x11_workaround() {
+    const VAR: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+    let get = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    if std::env::var_os(VAR).is_none() && is_x11_session(get("GDK_BACKEND").as_deref(), get("WAYLAND_DISPLAY").as_deref()) {
+        // SAFETY: called first thing in `run`, before any other thread exists.
+        unsafe { std::env::set_var(VAR, "1") };
+    }
+}
+
+/// Will GTK open an X11 window? Its first `GDK_BACKEND` choice wins; without one GTK prefers
+/// Wayland when a Wayland display is available.
+#[cfg(target_os = "linux")]
+fn is_x11_session(gdk_backend: Option<&str>, wayland_display: Option<&str>) -> bool {
+    match gdk_backend.and_then(|b| b.split(',').next()).map(str::trim) {
+        Some("x11") => true,
+        Some("wayland") => false,
+        _ => wayland_display.is_none(),
+    }
+}
+
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    webkit_x11_workaround();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             commands::window::show_main(app);
@@ -319,4 +345,19 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Foxtrot");
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::is_x11_session;
+
+    #[test]
+    fn x11_detection() {
+        assert!(is_x11_session(Some("x11"), Some("wayland-1")));
+        assert!(is_x11_session(Some("x11,wayland"), Some("wayland-1")));
+        assert!(!is_x11_session(Some("wayland,x11"), Some("wayland-1")));
+        assert!(!is_x11_session(None, Some("wayland-1")));
+        assert!(is_x11_session(None, None));
+        assert!(!is_x11_session(Some("*"), Some("wayland-1")));
+    }
 }
