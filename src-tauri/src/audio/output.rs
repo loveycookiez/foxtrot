@@ -196,12 +196,29 @@ where
             *config,
             move |data: &mut [T], _| cb.fill(data),
             move |e| {
+                if is_transient(&e) {
+                    log::warn!("audio stream: {e}");
+                    return;
+                }
                 log::error!("audio stream error: {e}");
                 err_ring.error.store(true, Ordering::Release);
             },
             None,
         )
         .map_err(|e| e.to_string())
+}
+
+/// Stream errors after which the stream keeps running, so it must not be rebuilt. Linux: ALSA
+/// (usually via PipeWire/PulseAudio) reports buffer underruns, which happen now and then and
+/// only cause a short glitch; rebuilding the stream for each one made playback stutter and
+/// showed "Audio output device lost". Windows keeps its previous behaviour.
+#[cfg(not(windows))]
+fn is_transient(e: &cpal::Error) -> bool {
+    matches!(e.kind(), cpal::ErrorKind::Xrun | cpal::ErrorKind::DeviceChanged)
+}
+#[cfg(windows)]
+fn is_transient(_e: &cpal::Error) -> bool {
+    false
 }
 
 #[cfg(test)]
