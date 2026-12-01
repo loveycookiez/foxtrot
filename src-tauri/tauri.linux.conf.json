@@ -5,6 +5,9 @@
     "category": "Music",
     "shortDescription": "Local music player and downloader",
     "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      },
       "deb": {
         "depends": ["libasound2"]
       }
