@@ -335,7 +335,7 @@ fn extract_ffmpeg(archive: &Path, dir: &Path) -> AppResult<()> {
     let mut found = 0;
     for i in 0..zip.len() {
         let mut entry = zip.by_index(i).map_err(|e| AppError::Other(format!("zip: {e}")))?;
-        let Some(file) = entry.name().ok().and_then(ffmpeg_entry_target) else { continue };
+        let Some(file) = entry.name().ok().and_then(|n| ffmpeg_entry_target(&n)) else { continue };
         write_tool(dir, &file, &mut entry)?;
         found += 1;
     }
