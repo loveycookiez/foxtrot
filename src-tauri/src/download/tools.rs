@@ -123,7 +123,7 @@ pub fn ffmpeg_dir(p: &Paths) -> PathBuf {
 /// and YouTube breaks old versions quickly). Linux only: else the one on `PATH`. Else the own
 /// path, which may not exist yet. Windows: always `<tools_dir>/yt-dlp.exe`.
 pub fn ytdlp_in(tools_dir: &Path) -> PathBuf {
-    ytdlp_with_path_var(tools_dir, std::env::var_os("PATH").as_deref())
+    ytdlp_with_path_var(tools_dir, host_path_var().as_deref())
 }
 
 fn ytdlp_with_path_var(tools_dir: &Path, _path_var: Option<&std::ffi::OsStr>) -> PathBuf {
@@ -141,7 +141,7 @@ fn ytdlp_with_path_var(tools_dir: &Path, _path_var: Option<&std::ffi::OsStr>) ->
 /// when there is one (distro packages), else `<tools_dir>/<name>` (which may not exist yet).
 pub fn tool_in(tools_dir: &Path, name: &str) -> PathBuf {
     #[cfg(not(windows))]
-    if let Some(p) = find_in_path_var(std::env::var_os("PATH").as_deref(), name) {
+    if let Some(p) = find_in_path_var(host_path_var().as_deref(), name) {
         return p;
     }
     tools_dir.join(name)
@@ -168,13 +168,71 @@ fn make_executable(_p: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// A tokio command with the console window hidden.
+/// A tokio command with the console window hidden (Windows) and the host environment (Linux
+/// AppImage, see `host_env`).
 pub fn command(exe: &Path) -> tokio::process::Command {
     let mut c = tokio::process::Command::new(exe);
     #[cfg(windows)]
     c.creation_flags(CREATE_NO_WINDOW);
+    for (k, v) in host_env() {
+        match v {
+            Some(v) => c.env(k, v),
+            None => c.env_remove(k),
+        };
+    }
     c.kill_on_drop(true);
     c
+}
+
+/// Environment changes for the programs Foxtrot starts (yt-dlp, ffmpeg, ffprobe).
+///
+/// Linux AppImage: its launcher points PYTHONHOME, PYTHONPATH, LD_LIBRARY_PATH, PATH, GST_*,
+/// GTK_* and others into the AppImage's mount ($APPDIR), which only Foxtrot itself (and its
+/// WebKit helper processes) should see. A system yt-dlp is a Python script that dies with those
+/// ("Fatal Python error ... <no Python frame>"), and bundled libraries can break ffmpeg. So for
+/// child processes every entry under $APPDIR is dropped. Empty everywhere else (Windows, a .deb
+/// install, `tauri dev`), so nothing changes there.
+pub fn host_env() -> &'static [(std::ffi::OsString, Option<std::ffi::OsString>)] {
+    static FIXES: std::sync::OnceLock<Vec<(std::ffi::OsString, Option<std::ffi::OsString>)>> = std::sync::OnceLock::new();
+    FIXES.get_or_init(|| {
+        #[cfg(target_os = "linux")]
+        if std::env::var_os("APPIMAGE").is_some() {
+            if let Some(appdir) = std::env::var_os("APPDIR").filter(|d| !d.is_empty()) {
+                return env_without_appdir(std::env::vars_os(), Path::new(&appdir));
+            }
+        }
+        Vec::new()
+    })
+}
+
+/// `PATH` as a child process sees it (without AppImage entries).
+fn host_path_var() -> Option<std::ffi::OsString> {
+    match host_env().iter().find(|(k, _)| k == "PATH") {
+        Some((_, v)) => v.clone(),
+        None => std::env::var_os("PATH"),
+    }
+}
+
+/// For each variable with entries under `appdir` (single paths or `:`-separated lists): the
+/// value without them, or None (unset) when nothing is left. Other variables are untouched.
+#[cfg(target_os = "linux")]
+fn env_without_appdir(
+    vars: impl Iterator<Item = (std::ffi::OsString, std::ffi::OsString)>,
+    appdir: &Path,
+) -> Vec<(std::ffi::OsString, Option<std::ffi::OsString>)> {
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    let mut out = Vec::new();
+    for (k, v) in vars {
+        let parts: Vec<&[u8]> = v.as_bytes().split(|b| *b == b':').collect();
+        let inside = |p: &&[u8]| Path::new(std::ffi::OsStr::from_bytes(p)).starts_with(appdir);
+        if !parts.iter().any(inside) {
+            continue;
+        }
+        let kept: Vec<&[u8]> = parts.into_iter().filter(|p| !p.is_empty() && !inside(p)).collect();
+        let value = (!kept.is_empty()).then(|| std::ffi::OsString::from_vec(kept.join(&b':')));
+        out.push((k, value));
+    }
+    out
 }
 
 pub fn tools_present(p: &Paths) -> bool {
@@ -441,6 +499,40 @@ mod tests {
         assert_eq!(t("ffmpeg-master-latest-linux64-gpl/bin/ffplay"), None);
         assert_eq!(t("ffmpeg-master-latest-linux64-gpl/doc/ffmpeg"), None);
         assert_eq!(t("ffmpeg"), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn appimage_env_is_not_passed_on() {
+        use std::ffi::OsString;
+        let dir = "/tmp/.mount_FoxtroABC";
+        let vars = [
+            ("PYTHONHOME", "/tmp/.mount_FoxtroABC/usr/"),
+            ("PYTHONPATH", "/tmp/.mount_FoxtroABC/usr/share/pyshared/:"),
+            ("PATH", "/tmp/.mount_FoxtroABC/usr/bin/:/tmp/.mount_FoxtroABC/bin/:/home/u/.local/bin:/usr/bin"),
+            ("LD_LIBRARY_PATH", "/tmp/.mount_FoxtroABC/usr/lib/:/opt/mine/lib"),
+            ("GST_PLUGIN_SYSTEM_PATH_1_0", "/tmp/.mount_FoxtroABC//usr/lib/gstreamer-1.0:"),
+            ("APPDIR", "/tmp/.mount_FoxtroABC"),
+            ("GTK_THEME", "Adwaita:dark"),
+            ("HOME", "/home/u"),
+            ("APPIMAGE", "/home/u/Applications/Foxtrot.AppImage"),
+            // a different mount that merely shares the prefix is not ours
+            ("OTHER", "/tmp/.mount_FoxtroABCD/x"),
+        ];
+        let it = vars.iter().map(|(k, v)| (OsString::from(k), OsString::from(v)));
+        let mut got = super::env_without_appdir(it, std::path::Path::new(dir));
+        got.sort();
+        let s = |v: &str| Some(OsString::from(v));
+        let mut want = vec![
+            (OsString::from("APPDIR"), None),
+            (OsString::from("GST_PLUGIN_SYSTEM_PATH_1_0"), None),
+            (OsString::from("LD_LIBRARY_PATH"), s("/opt/mine/lib")),
+            (OsString::from("PATH"), s("/home/u/.local/bin:/usr/bin")),
+            (OsString::from("PYTHONHOME"), None),
+            (OsString::from("PYTHONPATH"), None),
+        ];
+        want.sort();
+        assert_eq!(got, want);
     }
 
     /// yt-dlp: own copy first, the system one only as a fallback.

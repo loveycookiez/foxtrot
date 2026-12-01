@@ -44,6 +44,12 @@ fn command(exe: &Path) -> Command {
         use std::os::windows::process::CommandExt;
         c.creation_flags(CREATE_NO_WINDOW);
     }
+    for (k, v) in crate::download::tools::host_env() {
+        match v {
+            Some(v) => c.env(k, v),
+            None => c.env_remove(k),
+        };
+    }
     c.stdin(Stdio::null());
     c
 }
