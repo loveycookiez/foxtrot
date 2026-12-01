@@ -134,7 +134,6 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 /// Linux X11: WebKitGTK's DMA-BUF renderer leaves the window blank on some drivers (seen with
 /// NVIDIA's proprietary driver under X11/XWayland: "Failed to create GBM buffer"). Turn it off
 /// for X11 sessions unless the user set the variable. Wayland renders fine and keeps it.
@@ -159,6 +158,7 @@ fn is_x11_session(gdk_backend: Option<&str>, wayland_display: Option<&str>) -> b
     }
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "linux")]
     webkit_x11_workaround();
