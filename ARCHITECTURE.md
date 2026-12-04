@@ -1,6 +1,6 @@
 # Foxtrot: architecture and team contract
 
-Foxtrot is a local music player and downloader. It is a Tauri 2 app with a Rust backend (`src-tauri/`) and a Svelte 5 + TypeScript frontend (`src/`). The target platform is Windows.
+Foxtrot is a local music player and downloader. It is a Tauri 2 app with a Rust backend (`src-tauri/`) and a Svelte 5 + TypeScript frontend (`src/`). The target platforms are Windows and Linux (x86-64; AppImage and .deb). Platform-specific code is behind `#[cfg(windows)]` / `#[cfg(target_os = "linux")]`, and CI type-checks, builds and runs the backend tests on both.
 
 ## Golden rules for every contributor (agent)
 
@@ -20,9 +20,9 @@ Foxtrot is a local music player and downloader. It is a Tauri 2 app with a Rust 
 7. **Serialization:** the JS side uses camelCase args (`trackIds`) and Tauri maps them to snake_case params. All models serialize camelCase.
 8. **Running the app (agents):**
    - Use `npm run app:dev` (`tauri dev --no-watch`) and run at most one instance.
-   - Stop it gracefully with `taskkill /IM foxtrot.exe` (never `/F` or `Stop-Process -Force`), then stop its vite server. Force-killed windows leave ghost entries in Alt+Tab.
+   - Stop it gracefully, then stop its vite server. On Windows use `taskkill /IM foxtrot.exe` (never `/F` or `Stop-Process -Force`): force-killed windows leave ghost entries in Alt+Tab. On Linux use `pkill -TERM foxtrot` (not `-KILL`).
    - Browser automation must use an isolated `--user-data-dir`.
-   - The user's everyday app is the release build `src-tauri/target/release/foxtrot.exe` (`npm run app:build`).
+   - The user's everyday app is the installed copy (`%LOCALAPPDATA%\Foxtrot\foxtrot.exe` on Windows). `npm run app:build` builds `src-tauri/target/release/foxtrot(.exe)`.
 
 ## Ownership
 
@@ -84,11 +84,11 @@ The tray calls `commands::player::player_toggle/next/prev(state)` directly.
 
 ## Storage
 
-- **Database:** `%APPDATA%/app.foxtrot.player/library.db`. The schema is in `db/mod.rs`, and the `kv` table holds `settings`, `player_session`, `spotify_token`, `last_run_version`, `updates_skipped_version` and `updates_last_check_at`.
-- **Data across versions:** every version reads the same `%APPDATA%/app.foxtrot.player` (DB) and `%LOCALAPPDATA%/app.foxtrot.player` (WebView localStorage), keyed by the bundle identifier. **Never change `identifier` in `tauri.conf.json`**, or users lose their library. Migrations are append-only and forward-only.
+- **Database:** `<app_data>/library.db`, where `<app_data>` is Tauri's `app_data_dir()`: `%APPDATA%/app.foxtrot.player` on Windows, `~/.local/share/app.foxtrot.player` (`$XDG_DATA_HOME`) on Linux. The schema is in `db/mod.rs`, and the `kv` table holds `settings`, `player_session`, `spotify_token`, `last_run_version`, `updates_skipped_version` and `updates_last_check_at`.
+- **Data across versions:** every version reads the same `%APPDATA%/app.foxtrot.player` (DB) and `%LOCALAPPDATA%/app.foxtrot.player` (WebView localStorage) on Windows, and `~/.local/share/app.foxtrot.player` (both) on Linux, keyed by the bundle identifier. **Never change `identifier` in `tauri.conf.json`**, or users lose their library. Migrations are append-only and forward-only.
 - **Covers:** `<app_data>/covers/<sha-or-id>.jpg`, max 1000 px, JPEG quality 90. The frontend shows them with `convertFileSrc(path)` through the asset protocol.
-- **Music files:** downloads go to `settings.music_dir` (default `~/Music/Foxtrot`), named by `filename_template`. Existing music is read in place from `settings.library_folders` (default `~/Music`) and never modified; see "Library folders and scanning".
-- **Tools:** `<app_data>/tools/yt-dlp.exe`, `ffmpeg.exe`, `ffprobe.exe`. They are downloaded on first use and the user can update them.
+- **Music files:** downloads go to `settings.music_dir` (default `<Music>/Foxtrot`, where `<Music>` is the OS music folder: `~/Music` on Windows, `$XDG_MUSIC_DIR` on Linux, falling back to `~/Music`), named by `filename_template`. Existing music is read in place from `settings.library_folders` (default `<Music>`) and never modified; see "Library folders and scanning".
+- **Tools:** `<app_data>/tools/yt-dlp`, `ffmpeg`, `ffprobe` (with `.exe` on Windows). They are downloaded on first use and the user can update them. On Linux, `ffmpeg`/`ffprobe` on `PATH` are preferred, and a system `yt-dlp` is used until Foxtrot has its own. Inside an AppImage, child processes get the environment without `$APPDIR` entries (`download::tools::host_env`).
 
 ## Feature responsibilities
 
@@ -105,7 +105,7 @@ The tray calls `commands::player::player_toggle/next/prev(state)` directly.
   - repeat off, all and one
 - **Session:** emit `PlayRecord`s through `library::stats::record_play`. Persist the queue and position to kv `player_session` and resume on start if `resume_on_start` is set (start paused).
 - **Integrations:**
-  - souvlaki SMTC, for the Windows media flyout and hardware media keys. It needs the main window HWND.
+  - souvlaki: SMTC on Windows (media flyout and hardware media keys; it needs the main window HWND), MPRIS over D-Bus on Linux (`dbus_name` `app.foxtrot.player`).
   - Discord RPC via `discord_client_id`. It is a no-op when the ID is empty or the setting is disabled.
   - An optional track-change notification.
 
@@ -176,10 +176,10 @@ Plugin overlay windows use labels `overlay-<pluginId>[--<name>]` (commands `wind
 
 Code: `library/scan/` (`walk`, `tags`, `asf`, `filename`, `covers`, `group`, plus the orchestrator-owned contract files `formats` and `status`), `library/files.rs`, commands in `commands/scan.rs`.
 
-- **Roots:** `settings.library_folders` (default: the Windows Music folder, `Paths.user_music_dir`, filled on first load) plus `music_dir`. Walked recursively without following symlinks or junctions. `.`-prefixed folders, hidden and system folders, `$RECYCLE.BIN`, `System Volume Information` and the app data folder are skipped. A root that can't be opened goes into `ScanStatus.unavailableFolders`, and its tracks are never treated as missing.
+- **Roots:** `settings.library_folders` (default: the OS Music folder, `Paths.user_music_dir`, filled on first load) plus `music_dir`. Walked recursively without following symlinks or junctions. `.`-prefixed folders, hidden and system folders (Windows attributes), `.`-prefixed files on Linux, `$RECYCLE.BIN`, `System Volume Information` and the app data folder are skipped. A root that can't be opened goes into `ScanStatus.unavailableFolders`, and its tracks are never treated as missing.
 - **Files are never modified.** Tags are read with lofty (read-only), WMA/ASF with the parser in `asf.rs`, other containers with a symphonia probe, and as a last resort from the path (`Artist - Title`, `01 Title`, `Artist/Album/NN Title`). Covers (embedded art, or a `cover`/`folder`/`front`/`albumart*` image in the folder) are copied into `covers_dir` as `local-<sha>.jpg`. For tracks with `source = 'local'`, tag edits and cover changes are DB-only (`user_edited = 1` keeps them across rescans). Downloads still get tags written into their files. Deleting with `deleteFiles = true` is an explicit user action and removes every file of the track.
 - **Formats:** `scan/formats.rs`. `NATIVE` formats are decoded by symphonia. `FFMPEG` formats (wma, ape, wv, mpc, tta, ac3, dsf, …) are added to the library but need ffmpeg to play (`ScanStatus.needsFfmpeg` counts them while ffmpeg is missing).
-- **OneDrive:** cloud-only placeholders (`RECALL_ON_DATA_ACCESS` / `RECALL_ON_OPEN` / `OFFLINE` attributes) are never opened, so a scan doesn't download them. They are counted in `skippedCloud` and never treated as missing.
+- **OneDrive (Windows only):** cloud-only placeholders (`RECALL_ON_DATA_ACCESS` / `RECALL_ON_OPEN` / `OFFLINE` attributes) are never opened, so a scan doesn't download them. They are counted in `skippedCloud` and never treated as missing.
 - **Incremental:** unchanged files (same path, size and mtime in `track_files`) are skipped unless `library_scan(full = true)`. Files are read by 2–6 threads and written in batches. New tracks get `source = 'local'`, `added_at` = file mtime (so a first scan doesn't flood Recently Added) and `match_status = 'pending'`.
 - **Several files per track:** `track_files` holds every file of every track, the primary one included. `tracks.path/format/bitrate_kbps/file_size/duration_ms` mirror the primary. With `group_duplicates`, a new file joins an existing track when the ISRCs are equal, or when the normalized title and primary artist match (variants such as live and remix stay apart) and the durations are within 3 s. A pair is never grouped when the artist is unknown, or when both files carry album + track number and they differ. Primary = lossless first, then bitrate, sample rate and size, unless the user pinned one (`primary_pinned`). `library_split_file`, `library_merge_tracks` and `library_set_primary_file` undo or adjust grouping.
 - **Pruning:** a vanished file loses its `track_files` row (only when its root is reachable) and the best remaining file is promoted. A track with no files left goes through `removal::remove_or_ask`. Local tracks whose files all lie outside every root (a folder was removed in Settings) are removed from the library, never from disk. Downloads are never pruned for being outside the roots.
@@ -226,9 +226,9 @@ Code: `library/online/` (`mod`, `score`, `net`, `apply`, fixtures in `online/fix
 
 - **Checks:** about 20 s after startup and then every 12 h while `settings.check_updates` is on (default on; automatic checks are skipped in debug builds). Failures are silent (`UpdateStatus.lastError`, log). The endpoint is `releases/latest/download/latest.json` on GitHub.
 - **Notice:** a quiet row at the bottom of the sidebar (hidden for a skipped version or after "Later" for the session). The update dialog opens only on click: Update and restart / Later / Skip this version.
-- **Install:** `updates_install` downloads (progress in `updates:status`), saves the player session, then runs the NSIS installer in passive mode, which closes and reopens Foxtrot.
+- **Install:** `updates_install` downloads (progress in `updates:status`), saves the player session, then installs. Windows: the NSIS installer in passive mode, which closes and reopens Foxtrot. Linux: only an AppImage (`$APPIMAGE` set) replaces itself; a .deb or other install gets a link to the release page instead (`updater::can_self_install`).
 - **Changelog once:** `updater::record_launch` (setup, before settings load) stores `last_run_version` and exposes `VersionInfo { current, previous }` via `app_version_info`. A library that predates version tracking counts as `previous = 0.1.0`. The frontend shows `CHANGELOG.md` sections newer than `previous` once when `settings.show_changelog` is on.
-- **Signing:** the private key is `%USERPROFILE%/.tauri/foxtrot-updater.key` (empty password, never in the repo); the public key is in `tauri.conf.json`. Losing the key means existing installs cannot verify new updates.
+- **Signing:** the private key is `%USERPROFILE%/.tauri/foxtrot-updater.key` on the release machine (empty password, never in the repo); the public key is in `tauri.conf.json`. Losing the key means existing installs cannot verify new updates.
 - **Releasing:** bump the version in `tauri.conf.json`, `Cargo.toml` and `package.json`, add a `CHANGELOG.md` section, run `npm run release:build`, then attach the installer, its `.sig` and `latest.json` from `release/` to a GitHub release `v<version>`.
 
 ## Browser bridge
