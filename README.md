@@ -44,7 +44,7 @@ On Linux (x86-64), download `Foxtrot_x.y.z_amd64.AppImage`, make it executable (
 - **Library and playlists:** Manual playlists with ordering and custom covers or automatic collages, smart playlists driven by rules, and M3U import and export.
 - **Listening stats:** Overview by range, play history and streaks, plus an animated Recap of your week, month or year.
 - **Make it yours:** 19 themes, 8 layout presets, 12 fullscreen styles, 14 audio visualizers, drag-to-reorder sidebar and home widgets, resizable panels and configurable columns.
-- **Plugins:** About 20 built-in, toggleable plugins: endless radio, global hotkeys, a desktop lyrics overlay, recap, goals, achievements and more. See [docs/EXTENDING.md](docs/EXTENDING.md) to write your own.
+- **Plugins:** About 20 built-in, toggleable plugins: endless radio, ListenBrainz scrobbling, global hotkeys, a desktop lyrics overlay, recap, goals, achievements and more. See [docs/EXTENDING.md](docs/EXTENDING.md) to write your own.
 - **Fits your desktop:** Mini player, media keys, the Windows media flyout and MPRIS on Linux, Discord presence, and a system tray icon.
 
 ## Screenshots
