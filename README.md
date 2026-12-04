@@ -62,9 +62,15 @@ Spotify metadata works without any setup by falling back to the public embed pag
 
 ## Data locations
 
-- **Library database:** `%APPDATA%\app.foxtrot.player\library.db`
-- **Cover cache, tools and temporary files:** `%APPDATA%\app.foxtrot.player\`
-- **Music files:** the folder set in Settings (default `~\Music\Foxtrot`)
+| | Windows | Linux |
+|---|---|---|
+| **Library database** | `%APPDATA%\app.foxtrot.player\library.db` | `~/.local/share/app.foxtrot.player/library.db` |
+| **Cover cache, tools and temporary files** | `%APPDATA%\app.foxtrot.player\` | `~/.local/share/app.foxtrot.player/` |
+| **WebView storage** | `%LOCALAPPDATA%\app.foxtrot.player\` | `~/.local/share/app.foxtrot.player/` |
+| **Window size and position** | `%APPDATA%\app.foxtrot.player\.window-state.json` | `~/.config/app.foxtrot.player/.window-state.json` |
+| **Music files** (the folder set in Settings) | default `~\Music\Foxtrot` | default `~/Music/Foxtrot` (your XDG Music folder) |
+
+On Linux, `~/.local/share` is `$XDG_DATA_HOME` when that is set.
 
 ## Project structure
 
