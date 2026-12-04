@@ -172,6 +172,23 @@ Themes, layout presets, visualizers, fullscreen styles and plugins are auto-disc
 
 Plugin overlay windows use labels `overlay-<pluginId>[--<name>]` (commands `window_open_overlay` / `window_close_overlay` / `window_set_click_through` / `window_list_overlays` / `app_notify`, all async). They are ignored by the main-window close/tray logic and by window-state saving.
 
+## Downloader isolation
+
+Checked in December 2026 (Phase 0). The player, library and scanner never use the download job queue: playing, scanning, watching folders, online matching, stats and lyrics all work with no download ever enqueued, and `DownloadManager` is only reached through `state.downloads` from `commands/download.rs` and the browser bridge. At startup `DownloadManager::build` restores and resumes the jobs in `download_jobs`, which is a no-op when the table is empty.
+
+`download/` can't be deleted as it stands, because other modules use some of its helpers. To remove it (or build without it), this would have to change:
+
+| Used from `download/` | By | Move it to |
+|---|---|---|
+| `tools::{tool_in, FFMPEG_EXE, host_env}` | `audio/mod.rs` (ffmpeg path for the fallback decoder), `audio/ffdec.rs` (AppImage-clean env for ffmpeg) | a shared `tools` module (paths, `host_env`, `command`), keeping the install/update code with the downloader or there |
+| `tools::{ytdlp_in, command}`, `is_http_url` | `library/lyrics/providers.rs` (YouTube captions via yt-dlp) | the same `tools` module; without yt-dlp that provider just returns nothing |
+| `tagging::process_cover` | `library/scan/covers.rs`, `library/online/mod.rs` | a shared image helper (e.g. `library/covers.rs`) |
+| `is_public_http_url`, `read_limited`, `MAX_IMAGE_BYTES` | `library/tracks.rs` (cover from URL) | a shared `net` helper |
+| `sources::resolve`, `state.downloads` | `bridge/` (`POST /api/add`, `/api/jobs`) | the bridge would lose those endpoints, or the whole bridge goes with the downloader |
+| `DownloadManager` | `state.rs` (`AppState.downloads`), `lib.rs` (construction and the `download_*` / `tools_*` commands) | remove the field and the command registrations |
+
+On the frontend: the Downloads view and `stores/downloads.svelte.ts`, Discover's "get" buttons (`stores/discover.svelte.ts`), the review modal, the clipboard-catcher plugin and the navigation entries (`Sidebar`, `TopNav`). `tools_status` / `tools_install` are also used by Settings > Library folders to install ffmpeg for the less common formats, so that button needs a home outside the downloader. The `download_jobs` table and the `concurrent_downloads` / `music_dir` settings stay (migrations are append-only); `music_dir` is also a library root.
+
 ## Library folders and scanning
 
 Code: `library/scan/` (`walk`, `tags`, `asf`, `filename`, `covers`, `group`, plus the orchestrator-owned contract files `formats` and `status`), `library/files.rs`, commands in `commands/scan.rs`.
