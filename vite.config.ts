@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig } from 'vite'
 
@@ -14,5 +15,8 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
+  },
+  test: {
+    include: ['src/**/*.test.ts'],
   },
 })

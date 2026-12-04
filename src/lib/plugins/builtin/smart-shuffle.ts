@@ -1,8 +1,6 @@
 import { Shuffle } from '@lucide/svelte'
 import { definePlugin } from '../types'
-import type { Track } from '../../api'
-
-const norm = (a: string | null | undefined) => (a ?? '').trim().toLowerCase()
+import { arrange, norm, planMoves } from './smart-shuffle/arrange'
 
 /**
  * Shuffle that feels shuffled: after each song change (with shuffle on) the next songs of the
@@ -29,22 +27,6 @@ export default definePlugin({
     let pending = false
     let wasShuffle = false
 
-    /** Greedy stable arrangement of `items`: first the ones that fit, keeping the shuffle order. */
-    const arrange = (items: Track[], prevArtist: string, recentSet: Set<number>): Track[] => {
-      const rest = items.slice()
-      const out: Track[] = []
-      let prev = prevArtist
-      while (rest.length) {
-        let i = rest.findIndex((t) => norm(t.artist) !== prev && !recentSet.has(t.id))
-        if (i < 0) i = rest.findIndex((t) => norm(t.artist) !== prev)
-        if (i < 0) i = 0
-        const [t] = rest.splice(i, 1)
-        out.push(t)
-        prev = norm(t.artist)
-      }
-      return out
-    }
-
     const run = async () => {
       if (running) { pending = true; return }
       running = true
@@ -61,16 +43,8 @@ export default definePlugin({
         recentSet.add(cur.id)
         const target = arrange(upcoming, norm(cur.artist), recentSet)
 
-        // Turn the target into queueMove steps on a local copy, bounded so we never hammer the backend.
-        const local = upcoming.slice()
-        const moves: [number, number][] = []
-        for (let i = 0; i < target.length && moves.length < settings.maxMoves; i++) {
-          if (local[i] === target[i]) continue
-          const j = local.indexOf(target[i], i)
-          if (j < 0) break
-          moves.push([base + j, base + i])
-          local.splice(i, 0, local.splice(j, 1)[0])
-        }
+        // Turn the target into queueMove steps, bounded so we never hammer the backend.
+        const moves = planMoves(upcoming, target, base, settings.maxMoves)
         const startId = cur.id
         for (const [from, to] of moves) {
           // abort if the user changed song / turned shuffle off meanwhile
