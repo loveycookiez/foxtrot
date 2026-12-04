@@ -26,6 +26,9 @@ jobs:
       - name: Type-check frontend
         run: npm run check
 
+      - name: Frontend tests
+        run: npm run test
+
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
@@ -59,6 +62,9 @@ jobs:
 
       - name: Type-check frontend
         run: npm run check
+
+      - name: Frontend tests
+        run: npm run test
 
       - uses: dtolnay/rust-toolchain@stable
 
