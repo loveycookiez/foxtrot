@@ -30,8 +30,8 @@ export interface RetryState {
 export type Outcome = 'ok' | 'retry' | 'auth' | 'reject'
 
 /**
- * Enough for weeks offline. At up to ~250 bytes a listen a full queue is about 1.2 MB of plugin
- * storage, far above the usual size, but it only grows while listens can't be sent.
+ * Enough for weeks offline. At up to ~250 bytes a listen a full queue is about 1.2 MB, which is
+ * why it has its own localStorage key (store.ts) instead of living in the app settings.
  */
 export const MAX_QUEUE = 5000
 export const BATCH_SIZE = 50
@@ -63,6 +63,11 @@ export function enqueue(s: RetryState, items: QueuedListen[], max = MAX_QUEUE): 
   }
   const over = Math.max(0, pending.length - max)
   return { ...s, pending: over ? pending.slice(over) : pending, dropped: s.dropped + over }
+}
+
+/** Put `older` listens (from an earlier run) in front of the queue, with the same limit. */
+export function prepend(s: RetryState, older: QueuedListen[], max = MAX_QUEUE): RetryState {
+  return enqueue({ ...s, pending: [] }, [...older, ...s.pending], max)
 }
 
 export function backoffMs(attempts: number): number {

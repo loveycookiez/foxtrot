@@ -1,14 +1,17 @@
 import { Radio } from '@lucide/svelte'
 import { definePlugin } from '../types'
 import { updatesApi } from '../../api'
+import { settings as appSettings } from '../../stores/settings.svelte'
 import { rx } from './shared/rx.svelte'
 import Status from './scrobble/Status.svelte'
 import type { ScrobbleView } from './scrobble/view'
 import { advance, isReplay, resync, shouldCount, startSession, trackMeta, type PlaySession } from './scrobble/rules'
-import { classify, emptyRetry, enqueue, isQueuedListen, MAX_QUEUE, nextBatch, settle, wake, type QueuedListen, type RetryState } from './scrobble/queue'
+import { classify, emptyRetry, enqueue, MAX_QUEUE, nextBatch, prepend, settle, wake, type QueuedListen, type RetryState } from './scrobble/queue'
+import { loadQueue, readListens, saveQueue } from './scrobble/store'
 import * as lb from './scrobble/listenbrainz'
 
-const QUEUE_KEY = 'queue'
+/** Plugin storage (app settings) key that held the queue before it moved to scrobble/store.ts. */
+const LEGACY_QUEUE_KEY = 'queue'
 const NOW_PLAYING_DELAY_MS = 3000
 
 /**
@@ -36,8 +39,7 @@ export default definePlugin({
     const client: lb.Client = { name: 'Foxtrot' }
     void updatesApi.versionInfo().then((v) => { client.version = v.current }).catch(() => {})
 
-    const stored = api.storage.get<unknown[]>(QUEUE_KEY, [])
-    let retry: RetryState = emptyRetry(Array.isArray(stored) ? stored.filter(isQueuedListen) : [])
+    let retry: RetryState = emptyRetry(loadQueue())
     let sent = 0
     const view = rx<ScrobbleView>({ configured: false, user: null, error: null, queued: 0, retryAt: null, sent: 0 })
     const show = (patch: Partial<ScrobbleView> = {}) => {
@@ -53,7 +55,13 @@ export default definePlugin({
     if (token && !server) show({ error: 'The server address must start with https://' })
     else show()
 
-    const save = () => api.storage.set(QUEUE_KEY, retry.pending)
+    const save = () => saveQueue(retry.pending)
+    /** Replace the queue after adding to it, and log listens that no longer fit. */
+    const grow = (next: RetryState) => {
+      const lost = next.dropped - retry.dropped
+      retry = next
+      if (lost > 0) console.warn(`[plugin scrobble] queue is full (${MAX_QUEUE} listens): dropped the oldest ${lost}`)
+    }
     const ready = () => !!token && !!server
 
     // ------------------------------------------------------------ sending
@@ -83,14 +91,23 @@ export default definePlugin({
     }
 
     const add = (l: QueuedListen) => {
-      const before = retry.dropped
-      retry = enqueue(retry, [l])
-      const lost = retry.dropped - before
-      if (lost > 0) console.warn(`[plugin scrobble] queue is full (${MAX_QUEUE} listens): dropped the oldest ${lost}`)
+      grow(enqueue(retry, [l]))
       save()
       show()
       void flush()
     }
+
+    // Move a queue left in the app settings by an earlier version. Plugins start before the saved
+    // settings arrive, and those replace plugin storage, so moving it any sooner would bring it back.
+    api.watch(() => appSettings.loaded, (loaded) => {
+      if (!loaded) return
+      const old = api.storage.get<unknown>(LEGACY_QUEUE_KEY, undefined)
+      if (old === undefined) return
+      grow(prepend(retry, readListens(old)))
+      if (save()) api.storage.delete(LEGACY_QUEUE_KEY) // keep the old copy until the new one is saved
+      show()
+      void flush()
+    })
 
     // ------------------------------------------------------------ counting listens
     let session: PlaySession | null = null
