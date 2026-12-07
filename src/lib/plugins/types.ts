@@ -20,7 +20,8 @@ export type PluginSetting<K extends string = string> =
   | (SettingBase<K> & { type: 'boolean'; default: boolean })
   | (SettingBase<K> & { type: 'number'; default: number; min: number; max: number; step?: number; unit?: string })
   | (SettingBase<K> & { type: 'select'; default: string; options: readonly { value: string; label: string }[] })
-  | (SettingBase<K> & { type: 'string'; default: string; placeholder?: string; multiline?: boolean })
+  /** `secret` (tokens, passwords) masks the field and adds a show/hide button; it has no effect with `multiline`. */
+  | (SettingBase<K> & { type: 'string'; default: string; placeholder?: string; multiline?: boolean; secret?: boolean })
   /** An in-app key combo like "Ctrl+Shift+K" ('' = unassigned). The form shows a "press keys" field. */
   | (SettingBase<K> & { type: 'hotkey'; default: string })
   | (SettingBase<K> & { type: 'color'; default: string })

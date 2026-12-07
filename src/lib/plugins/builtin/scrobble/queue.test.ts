@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   BACKOFF_BASE_MS, BACKOFF_MAX_MS, backoffMs, BATCH_SIZE, classify, emptyRetry, enqueue, isQueuedListen,
-  nextBatch, settle, wake, type QueuedListen,
+  MAX_QUEUE, nextBatch, settle, wake, type QueuedListen,
 } from './queue'
 
 const L = (n: number): QueuedListen => ({ listenedAt: 1_700_000_000 + n, meta: { artist: `A${n}`, title: `T${n}` } })
@@ -18,6 +18,17 @@ describe('enqueue', () => {
     const s = enqueue(enqueue(emptyRetry(), range(0, 4), 5), range(4, 8), 5)
     expect(at(s.pending)).toEqual([3, 4, 5, 6, 7])
     expect(s.dropped).toBe(3)
+  })
+  it('holds 5000 listens, then drops the oldest to keep the newest', () => {
+    expect(MAX_QUEUE).toBe(5000)
+    const full = enqueue(emptyRetry(), range(0, MAX_QUEUE))
+    expect(full.pending).toHaveLength(MAX_QUEUE)
+    expect(full.dropped).toBe(0)
+    const s = enqueue(full, [L(MAX_QUEUE)])
+    expect(s.pending).toHaveLength(MAX_QUEUE)
+    expect(at(s.pending.slice(0, 1))).toEqual([1])
+    expect(at(s.pending.slice(-1))).toEqual([MAX_QUEUE])
+    expect(s.dropped).toBe(1)
   })
   it('does not change the input state', () => {
     const s = emptyRetry([L(1)])

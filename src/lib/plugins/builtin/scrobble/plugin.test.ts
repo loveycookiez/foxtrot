@@ -12,6 +12,7 @@ vi.mock('./Status.svelte', () => ({ default: {} }))
 vi.mock('@lucide/svelte', () => ({ Radio: {} }))
 
 const { default: plugin } = await import('../scrobble')
+const { MAX_QUEUE } = await import('./queue')
 
 /** Position report interval in the harness (the app reports every ~250 ms; 1 s is within the jitter allowance). */
 const STEP = 1000
@@ -150,6 +151,30 @@ describe('scrobble plugin', () => {
     expect(listens()[0].body.listen_type).toBe('import')
     expect(listens()[0].body.payload.map((p) => p.track_metadata.track_name)).toEqual(['Song 1', 'Song 2'])
     expect(h.store.get('queue')).toEqual([])
+  })
+
+  it('drops the oldest listen and logs a warning when the queue is full', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      online = false
+      const stored = Array.from({ length: MAX_QUEUE - 1 }, (_, i) => ({ listenedAt: 1_700_000_000 + i, meta: { artist: 'Old', title: `Old ${i}` } }))
+      const h = harness({ stored })
+      const titles = () => (h.store.get('queue') as { meta: { title: string } }[]).map((l) => l.meta.title)
+
+      h.play(track(1)); await h.tick(91_000) // fills the last place
+      expect(titles()).toHaveLength(MAX_QUEUE)
+      expect(titles()[0]).toBe('Old 0')
+      expect(warn).not.toHaveBeenCalled()
+
+      h.play(track(2)); await h.tick(91_000) // one too many
+      expect(titles()).toHaveLength(MAX_QUEUE)
+      expect(titles()[0]).toBe('Old 1')
+      expect(titles().slice(-2)).toEqual(['Song 1', 'Song 2'])
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn.mock.calls[0][0]).toContain('queue is full')
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it('retries with backoff after a network error and never loses the listen', async () => {

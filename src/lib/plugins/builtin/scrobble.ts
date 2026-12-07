@@ -5,7 +5,7 @@ import { rx } from './shared/rx.svelte'
 import Status from './scrobble/Status.svelte'
 import type { ScrobbleView } from './scrobble/view'
 import { advance, isReplay, resync, shouldCount, startSession, trackMeta, type PlaySession } from './scrobble/rules'
-import { classify, emptyRetry, enqueue, isQueuedListen, nextBatch, settle, wake, type QueuedListen, type RetryState } from './scrobble/queue'
+import { classify, emptyRetry, enqueue, isQueuedListen, MAX_QUEUE, nextBatch, settle, wake, type QueuedListen, type RetryState } from './scrobble/queue'
 import * as lb from './scrobble/listenbrainz'
 
 const QUEUE_KEY = 'queue'
@@ -26,7 +26,7 @@ export default definePlugin({
   defaultEnabled: false,
   settings: [
     { key: 'service', label: 'Service', type: 'select', default: 'listenbrainz', options: [{ value: 'listenbrainz', label: 'ListenBrainz' }] },
-    { key: 'token', label: 'User token', description: 'From listenbrainz.org → Settings → User token.', type: 'string', default: '', placeholder: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' },
+    { key: 'token', label: 'User token', description: 'From listenbrainz.org → Settings → User token.', type: 'string', secret: true, default: '', placeholder: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' },
     { key: 'nowPlaying', label: 'Show what is playing now', description: 'Also sends the current song as "playing now" on your profile.', type: 'boolean', default: true },
     { key: 'server', label: 'Server', description: 'Only change this for a self-hosted, ListenBrainz-compatible server (https).', type: 'string', default: lb.DEFAULT_SERVER, placeholder: lb.DEFAULT_SERVER },
   ],
@@ -83,7 +83,10 @@ export default definePlugin({
     }
 
     const add = (l: QueuedListen) => {
+      const before = retry.dropped
       retry = enqueue(retry, [l])
+      const lost = retry.dropped - before
+      if (lost > 0) console.warn(`[plugin scrobble] queue is full (${MAX_QUEUE} listens): dropped the oldest ${lost}`)
       save()
       show()
       void flush()

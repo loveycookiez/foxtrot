@@ -397,7 +397,7 @@ Settings are declared in `settings: PluginSetting[]` and the Settings > Plugins 
 | `boolean` | | `boolean` |
 | `number` | `min`, `max`, `step?`, `unit?` | `number` (clamped) |
 | `select` | `options: {value,label}[]` | `string` |
-| `string` | `placeholder?`, `multiline?` | `string` |
+| `string` | `placeholder?`, `multiline?`, `secret?` (masked, with a show/hide button; for tokens and passwords) | `string` |
 | `hotkey` | | `string` like `"Ctrl+Shift+K"` (`''` = unassigned) |
 | `color` | | `string` (`#rrggbb`) |
 

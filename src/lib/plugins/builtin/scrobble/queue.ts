@@ -29,8 +29,11 @@ export interface RetryState {
 
 export type Outcome = 'ok' | 'retry' | 'auth' | 'reject'
 
-/** Kept in plugin storage, which should stay small (~250 bytes a listen). */
-export const MAX_QUEUE = 200
+/**
+ * Enough for weeks offline. At up to ~250 bytes a listen a full queue is about 1.2 MB of plugin
+ * storage, far above the usual size, but it only grows while listens can't be sent.
+ */
+export const MAX_QUEUE = 5000
 export const BATCH_SIZE = 50
 export const BACKOFF_BASE_MS = 30_000
 export const BACKOFF_MAX_MS = 30 * 60_000
