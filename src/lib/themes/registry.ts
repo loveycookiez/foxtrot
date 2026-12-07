@@ -1,5 +1,6 @@
 import { collect } from '../util/registry'
 import type { ThemePreset } from './types'
+import { validateTheme } from './validate'
 
 export type { ThemePreset, ThemeTokens, TokenName, ThemeFonts } from './types'
 export { defineTheme } from './types'
@@ -12,7 +13,7 @@ export const themes: ThemePreset[] = collect<ThemePreset>(
   'themes',
   import.meta.glob('./presets/*.ts', { eager: true }),
   undefined,
-  (t) => (t.mode !== 'dark' && t.mode !== 'light' ? 'mode must be "dark" or "light"' : !t.tokens || typeof t.tokens !== 'object' ? 'missing tokens' : !t.preview ? 'missing preview colours' : null),
+  validateTheme,
 )
 
 const byId = new Map(themes.map((t) => [t.id, t]))
