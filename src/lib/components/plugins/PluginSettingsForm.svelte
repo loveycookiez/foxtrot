@@ -5,12 +5,14 @@
   import { pluginHost } from '../../plugins/host.svelte'
   import type { PluginDefinition } from '../../plugins/types'
   import { hotkeyFromEvent, formatHotkey } from '../../util/hotkey'
-  import { RotateCcw, Keyboard, X } from '@lucide/svelte'
+  import { RotateCcw, Keyboard, X, Eye, EyeOff } from '@lucide/svelte'
 
   let { def }: { def: PluginDefinition } = $props()
   const values = $derived(pluginHost.settingsOf(def.id))
   const set = (k: string, v: unknown) => pluginHost.setSetting(def.id, k, v)
   let capturing = $state<string | null>(null)
+  /** Secret fields currently shown in plain text. */
+  let revealed = $state<Record<string, boolean>>({})
 
   function capture(e: KeyboardEvent, key: string) {
     e.preventDefault()
@@ -37,6 +39,11 @@
     {:else if s.type === 'string'}
       {#if s.multiline}
         <textarea class="input" rows="3" value={String(v)} placeholder={s.placeholder} onchange={(e) => set(s.key, e.currentTarget.value)} aria-label={s.label}></textarea>
+      {:else if s.secret}
+        <input class="input" type={revealed[s.key] ? 'text' : 'password'} value={String(v)} placeholder={s.placeholder} onchange={(e) => set(s.key, e.currentTarget.value)} aria-label={s.label} autocomplete="off" spellcheck="false" />
+        <button class="icon-btn sm" onclick={() => (revealed[s.key] = !revealed[s.key])} aria-label="{revealed[s.key] ? 'Hide' : 'Show'} {s.label}" title={revealed[s.key] ? 'Hide' : 'Show'}>
+          {#if revealed[s.key]}<EyeOff size={14} />{:else}<Eye size={14} />{/if}
+        </button>
       {:else}
         <input class="input" value={String(v)} placeholder={s.placeholder} onchange={(e) => set(s.key, e.currentTarget.value)} aria-label={s.label} />
       {/if}

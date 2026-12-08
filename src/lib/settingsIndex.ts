@@ -35,7 +35,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     ['Player bar', 'position top bottom floating compact'], ['Content width', 'max'], ['Cover size', 'scale'], ['Home sections', 'widgets order'],
     ['Track list columns', 'table'],
   ]),
-  ...E('plugins', 'Plugins', [['Plugins', 'extensions enable disable addons']]),
+  ...E('plugins', 'Plugins', [['Plugins', 'extensions enable disable addons'], ['Scrobbling', 'listenbrainz scrobble listens last.fm plugin']]),
   ...E('about', 'About', [['About Foxtrot', 'version paths data folder'], ['Check for updates automatically', 'update new version startup'], ['Check now', 'update latest version'], ["Show what's new after updating", 'changelog release notes'], ['View changelog', 'release notes history versions']]),
 ]
 
