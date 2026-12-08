@@ -4,7 +4,7 @@ Shown inside Foxtrot once after an update (Settings → About shows it any time)
 Format: `## <version> - <YYYY-MM-DD>`, optional `### <group>` headings, and `- ` bullets.
 The release script uses the newest section as the update's release notes.
 
-## 0.2.2 - Unreleased
+## 0.2.2 - 2026-12-08
 
 ### New
 - Scrobbling to ListenBrainz. Turn on the Scrobbling plugin in Settings → Plugins and paste your user token. A song counts once you have played half of it or 4 minutes, whichever comes first; skipping ahead doesn't count. Your profile can also show what's playing now.
