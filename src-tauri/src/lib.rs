@@ -295,6 +295,8 @@ pub fn run() {
             commands::playlists::playlist_import_m3u,
             // stats
             commands::stats::stats_overview,
+            commands::stats::stats_months,
+            commands::stats::stats_compare,
             commands::stats::stats_history,
             commands::stats::stats_clear_history,
             // lyrics

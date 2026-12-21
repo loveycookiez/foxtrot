@@ -1,5 +1,6 @@
 // Browser-only mock backend so `npm run dev` shows a full UI without Tauri.
 import type * as T from './types'
+import { hash } from '../util/format'
 
 type Cb = (p: unknown) => void
 const listeners = new Map<string, Set<Cb>>()
@@ -246,22 +247,77 @@ function resolved(title: string, artist: string, existing: number | null = null)
   return { title, artist, album: 'Single', albumArtist: artist, year: 2021, trackNo: 1, genre: null, durationMs: 200000, isrc: null, coverUrl: null, origin: 'deezer', audioUrl: null, existingTrackId: existing }
 }
 
-function stat(range: T.StatsRange): T.StatsOverview {
-  const days = range === 'week' ? 7 : range === 'month' ? 30 : range === 'year' ? 365 : 400
-  const byDay: T.DayStat[] = []
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(Date.now() - i * 86400000)
-    byDay.push({ date: d.toISOString().slice(0, 10), listenedMs: Math.floor(rnd() * 3 * 3600000), plays: Math.floor(rnd() * 30) })
+const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const parseDay = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) }
+/** Stable pseudo-random 0..1 for a string (so a past period looks the same every time you open it). */
+const h01 = (s: string) => (hash(s) % 10007) / 10007
+/** The mock library has history from this month, two years ago, up to today. */
+const MOCK_START = (() => { const n = new Date(); return new Date(n.getFullYear() - 2, n.getMonth(), 1) })()
+
+function stat(range: T.StatsRange, from?: string, to?: string): T.StatsOverview {
+  const today = parseDay(dayKey(new Date()))
+  let first: Date, last: Date
+  if (from || to) {
+    first = from ? parseDay(from) : MOCK_START
+    last = to ? parseDay(to) : today
+    if (last > today) last = today
+  } else {
+    const days = range === 'week' ? 7 : range === 'month' ? 30 : range === 'year' ? 365 : 400
+    last = today
+    first = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1))
   }
+  const explicit = !!(from || to)
+  const byDay: T.DayStat[] = []
+  const seedKey = `${from ?? ''}|${to ?? ''}|${range}`
+  for (let d = new Date(first); d <= last; d.setDate(d.getDate() + 1)) {
+    const k = dayKey(d)
+    if (d < MOCK_START) { byDay.push({ date: k, listenedMs: 0, plays: 0 }); continue }
+    // Busy winter, quiet summer, a few silent days.
+    const season = 0.65 + 0.45 * Math.cos(((d.getMonth() + 1) / 12) * Math.PI * 2)
+    const r = h01(k)
+    const quiet = h01('q' + k) < 0.12
+    const ms = quiet ? 0 : Math.floor((0.3 + r * 2.6) * season * 3600000)
+    byDay.push({ date: k, listenedMs: ms, plays: Math.round(ms / 195000) })
+  }
+  const totalMs = byDay.reduce((a, d) => a + d.listenedMs, 0)
+  const totalPlays = byDay.reduce((a, d) => a + d.plays, 0)
+  // A different period gets a different favourite artist.
+  const shiftedArtists = (() => { const k = hash(seedKey) % ARTISTS.length; return [...ARTISTS.slice(k), ...ARTISTS.slice(0, k)] })()
   const top = [...tracks].sort((a, b) => b.playCount - a.playCount).slice(0, 10)
   return {
-    range, totalListenedMs: byDay.reduce((a, d) => a + d.listenedMs, 0), totalPlays: byDay.reduce((a, d) => a + d.plays, 0), totalSkips: 41,
-    uniqueTracks: 212, uniqueArtists: 12, topTracks: top.map((t) => ({ track: t, plays: t.playCount, listenedMs: t.playCount * t.durationMs })),
-    topArtists: ARTISTS.slice(0, 8).map((a, i) => ({ artist: a, plays: 90 - i * 9, listenedMs: (90 - i * 9) * 200000, coverPath: null })),
-    topGenres: GENRES.map((g, i) => [g, 60 - i * 7] as [string, number]),
-    byHour: Array.from({ length: 24 }, (_, h) => Math.floor((h > 7 && h < 23 ? 1 + Math.sin(h / 3) : 0.1) * 900000 * (1 + rnd()))),
-    byWeekday: Array.from({ length: 7 }, () => Math.floor(rnd() * 5 * 3600000 + 3600000)),
-    byDay, currentStreakDays: 6, longestStreakDays: 19, libraryTrackCount: tracks.length, libraryDurationMs: tracks.reduce((a, t) => a + t.durationMs, 0),
+    range, totalListenedMs: totalMs, totalPlays, totalSkips: Math.round(totalPlays * 0.12),
+    uniqueTracks: Math.min(tracks.length, Math.round(totalPlays * 0.6)), uniqueArtists: Math.min(ARTISTS.length, totalPlays ? 12 : 0),
+    topTracks: totalPlays ? top.map((t, i) => ({ track: t, plays: Math.max(1, Math.round(totalPlays / 30 / (1 + i * 0.35))), listenedMs: t.playCount * t.durationMs })) : [],
+    topArtists: totalPlays ? shiftedArtists.slice(0, 8).map((a, i) => ({ artist: a, plays: Math.round(totalPlays / 8 * (1 - i * 0.1)), listenedMs: Math.round(totalPlays / 8 * (1 - i * 0.1)) * 200000, coverPath: null })) : [],
+    topGenres: totalPlays ? GENRES.map((g, i) => [g, Math.max(1, Math.round(totalPlays / 14 - i * (totalPlays / 120)))] as [string, number]) : [],
+    byHour: Array.from({ length: 24 }, (_, h) => totalPlays ? Math.floor((h > 7 && h < 23 ? 1 + Math.sin(h / 3) : 0.1) * 900000 * (1 + h01('h' + h + seedKey))) : 0),
+    byWeekday: Array.from({ length: 7 }, (_, i) => totalPlays ? Math.floor(h01('w' + i + seedKey) * 5 * 3600000 + 3600000) : 0),
+    byDay, currentStreakDays: explicit ? 0 : 6, longestStreakDays: totalPlays ? (explicit ? 9 : 19) : 0, libraryTrackCount: tracks.length, libraryDurationMs: tracks.reduce((a, t) => a + t.durationMs, 0),
+  }
+}
+
+function mockMonths(): T.MonthStat[] {
+  const out: T.MonthStat[] = []
+  const now = new Date()
+  for (let d = new Date(MOCK_START); d <= now; d.setMonth(d.getMonth() + 1)) {
+    const key = dayKey(d).slice(0, 7)
+    const o = stat('allTime', `${key}-01`, dayKey(new Date(d.getFullYear(), d.getMonth() + 1, 0)))
+    out.push({ month: key, listenedMs: o.totalListenedMs, plays: o.totalPlays })
+  }
+  return out
+}
+
+function mockCompare(from: string, to: string, prevFrom?: string, prevTo?: string): T.PeriodCompare {
+  const prev = prevFrom && prevTo ? stat('allTime', prevFrom, prevTo) : null
+  const cur = stat('allTime', from, to)
+  const hasEarlier = parseDay(from) > MOCK_START
+  const disc = Math.round(cur.uniqueTracks * (hasEarlier ? 0.35 : 1))
+  return {
+    prevListenedMs: prev?.totalListenedMs ?? 0, prevPlays: prev?.totalPlays ?? 0,
+    prevTopArtist: prev && prev.totalPlays ? ARTISTS[(hash(prevFrom ?? '') + 1) % 4] : null,
+    discovered: cur.totalPlays ? disc : 0,
+    discoveredTop: cur.totalPlays ? tracks.slice(40, 43).map((t, i) => ({ track: t, plays: 14 - i * 4, listenedMs: (14 - i * 4) * t.durationMs })) : [],
+    newArtists: cur.totalPlays ? (hasEarlier ? 3 : cur.uniqueArtists) : 0, hasEarlierHistory: hasEarlier,
   }
 }
 
@@ -456,7 +512,9 @@ export async function handle(cmd: string, a: Record<string, unknown>): Promise<u
     case 'playlist_export_m3u': return
     case 'playlist_import_m3u': return handle('playlist_create', { name: 'Imported playlist' })
 
-    case 'stats_overview': return wait(stat(a.range as T.StatsRange), 120)
+    case 'stats_overview': return wait(stat(a.range as T.StatsRange, a.from as string | undefined, a.to as string | undefined), 120)
+    case 'stats_months': return wait(mockMonths(), 80)
+    case 'stats_compare': return wait(mockCompare(a.from as string, a.to as string, a.prevFrom as string | undefined, a.prevTo as string | undefined), 100)
     case 'stats_history': return tracks.slice(0, a.limit as number).map((t, i) => ({ track: t, playedAt: Date.now() - i * 1800000, listenedMs: t.durationMs, completed: i % 5 !== 0, skipped: i % 5 === 0 }))
     case 'stats_clear_history': return
 

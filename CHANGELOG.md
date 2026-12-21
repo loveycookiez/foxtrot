@@ -7,6 +7,7 @@ The release script uses the newest section as the update's release notes.
 ## 0.2.3 - 2026-12-21
 
 ### New
+- A year-end recap. In December, and the first week of January, the Home page shows a "Your 2026 in music" card that opens your year as a story: top songs, artists and genres, your busiest month and time of day, how it compares with the year before, the songs you discovered, and a one-sentence summary. You can dismiss it for the year. The recap also has a period picker now, so you can watch any past month or year, this month so far, or all time.
 - Choose which buttons the player bar shows. In Settings → Layout → Player bar buttons, turn the sleep timer, lyrics, queue, mini player, fullscreen, volume and plugin buttons on or off, and drag them into any order. Your choice stays when you switch layout presets.
 
 ## 0.2.2 - 2026-12-08
