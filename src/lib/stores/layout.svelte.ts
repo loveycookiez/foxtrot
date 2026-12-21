@@ -1,5 +1,6 @@
 import { settings } from './settings.svelte'
 import { debounce } from '../util/format'
+import { defaultPlayerBarButtons, isPluginBarId, type PlayerBarButton } from '../layouts/playerBar'
 
 export type RightTab = 'queue' | 'lyrics' | 'info'
 export interface ColumnDef { id: string; visible: boolean; width: number }
@@ -38,6 +39,8 @@ export interface LayoutData {
   playerBarPos: 'bottom' | 'top'
   /** 'full': classic 3-column bar. 'compact': one slim row. 'floating': a rounded dock over the content. */
   playerBarVariant: 'full' | 'compact' | 'floating'
+  /** Right-hand player bar buttons in display order, each shown or hidden (see layouts/playerBar.ts). */
+  playerBarButtons: PlayerBarButton[]
 
   // ---- content
   /** Max width of page content in px; 0 = no limit. */
@@ -109,6 +112,7 @@ export function defaultLayout(): LayoutData {
     navStyle: 'sidebar',
     rightWidth: 340, rightOpen: false, rightTab: 'queue',
     playerBar: 'center', playerBarPos: 'bottom', playerBarVariant: 'full',
+    playerBarButtons: defaultPlayerBarButtons(),
     contentMaxWidth: 1500, contentAlign: 'center', density: 'auto', coverScale: 1,
     homeWidgets: Object.keys(WIDGET_META).map((id) => ({ id, visible: true })),
     columns: [
@@ -187,6 +191,7 @@ export function normalize(raw: unknown, base: LayoutData = defaultLayout()): Lay
     playerBar: oneOf(r.playerBar, ['center', 'left'], b.playerBar),
     playerBarPos: oneOf(r.playerBarPos, ['bottom', 'top'], b.playerBarPos),
     playerBarVariant: oneOf(r.playerBarVariant, ['full', 'compact', 'floating'], b.playerBarVariant),
+    playerBarButtons: mergeList(r.playerBarButtons, mergeList(b.playerBarButtons, d.playerBarButtons, isPluginBarId), isPluginBarId).map((x) => ({ id: x.id, visible: bool(x.visible, true) })),
     contentMaxWidth: num(r.contentMaxWidth, 0, 4000, b.contentMaxWidth),
     contentAlign: oneOf(r.contentAlign, ['center', 'start'], b.contentAlign),
     density: oneOf(r.density, ['auto', 'comfortable', 'compact'], b.density),
