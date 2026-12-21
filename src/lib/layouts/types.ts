@@ -6,7 +6,7 @@ import type { Component } from 'svelte'
 import type { LayoutData } from '../stores/layout.svelte'
 
 /** The parts of LayoutData a preset may set (personal choices like theme/plugins are excluded). */
-export type LayoutPresetData = Partial<Omit<LayoutData, 'v' | 'preset' | 'themeDark' | 'themeLight' | 'plugins' | 'pluginSettings'>>
+export type LayoutPresetData = Partial<Omit<LayoutData, 'v' | 'preset' | 'appearance' | 'themeDark' | 'themeLight' | 'plugins' | 'pluginSettings'>>
 
 export interface LayoutPreset {
   /** Unique, kebab-case. Used in `?layout=<id>` and the palette ("Layout: <name>"). */

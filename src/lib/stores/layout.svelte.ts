@@ -16,6 +16,8 @@ export interface LayoutData {
   v: 2
   /** Id of the last applied layout preset (informational; manual tweaks keep it). */
   preset: string | null
+  /** Id of the active appearance (skin), see src/lib/appearances. 'default' = the built-in look. */
+  appearance: string
 
   // ---- sidebar / navigation
   sidebarSide: 'left' | 'right'
@@ -105,7 +107,7 @@ export const SECTION_META: Record<string, string> = { nav: 'Navigation', playlis
 
 export function defaultLayout(): LayoutData {
   return {
-    v: 2, preset: 'classic',
+    v: 2, preset: 'classic', appearance: 'default',
     sidebarSide: 'left', sidebarVisible: true, sidebarWidth: 248, sidebarCollapsed: false,
     sidebarSections: ['nav', 'playlists'],
     navOrder: ['home', 'search', 'discover', 'library', 'downloads', 'stats', 'settings'],
@@ -178,6 +180,7 @@ export function normalize(raw: unknown, base: LayoutData = defaultLayout()): Lay
   return {
     v: 2,
     preset: typeof r.preset === 'string' ? r.preset : r.preset === null ? null : b.preset,
+    appearance: str(r.appearance, b.appearance),
     sidebarSide: oneOf(r.sidebarSide, ['left', 'right'], b.sidebarSide),
     sidebarVisible: bool(r.sidebarVisible, b.sidebarVisible),
     sidebarWidth: num(r.sidebarWidth, 200, 420, b.sidebarWidth),
@@ -223,7 +226,7 @@ const LS_KEY = 'foxtrot.layout'
 function qaMode(): boolean {
   if (typeof window === 'undefined' || '__TAURI_INTERNALS__' in window) return false
   const q = new URLSearchParams(location.search)
-  return ['theme', 'layout', 'fs', 'viz', 'plugins', 'fresh'].some((k) => q.has(k))
+  return ['theme', 'layout', 'appearance', 'fs', 'viz', 'plugins', 'fresh'].some((k) => q.has(k))
 }
 
 function fromLocal(): { d: LayoutData; raw: unknown } {

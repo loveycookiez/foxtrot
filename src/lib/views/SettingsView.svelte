@@ -1,6 +1,7 @@
 <script lang="ts">
   import SettingRow from '../components/SettingRow.svelte'
   import ThemeGallery from '../components/settings/ThemeGallery.svelte'
+  import AppearanceGallery from '../components/settings/AppearanceGallery.svelte'
   import LayoutSettings from '../components/settings/LayoutSettings.svelte'
   import VisualizerPicker from '../components/settings/VisualizerPicker.svelte'
   import LibraryFolders from '../components/settings/LibraryFolders.svelte'
@@ -360,7 +361,9 @@
 
     {:else if section === 'appearance'}
       <h2>Appearance</h2>
-      <h3 class="first">Theme</h3>
+      <h3 class="first">Appearance</h3>
+      <div class="card sec"><AppearanceGallery /></div>
+      <h3>Theme</h3>
       <div class="card sec"><ThemeGallery /></div>
       <h3>Accent</h3>
       <div class="card sec">

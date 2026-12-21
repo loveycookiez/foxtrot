@@ -166,6 +166,7 @@ Themes, layout presets, visualizers, fullscreen styles and plugins are auto-disc
 |---|---|---|
 | Themes | `src/lib/themes/presets/*.ts` | `themes/manager.svelte.ts` (`data-theme`, tokens, lazy fonts, accent) |
 | Layouts | `src/lib/layouts/presets/*.ts` | `stores/layout.svelte.ts` + `layouts/registry.ts` (`applyLayout`, undo) |
+| Appearances | `src/lib/appearances/presets/*.ts` (+ `skins/<id>/`) | `appearances/registry.ts` (`applyAppearance`, undo, `skinComponent`, `word`) + `appearances/manager.svelte.ts` (`data-skin`, skin CSS); hosts: `App.svelte` (player bar, sidebar), `Sidebar.svelte` (nav items), `TrackTable.svelte` (rows) |
 | Visualizers | `src/lib/visualizers/presets/*.ts` | `components/Visualizer.svelte` |
 | Fullscreen styles | `src/lib/fullscreen/styles/*.svelte` | `components/Fullscreen.svelte` + `fullscreen/kit` |
 | Plugins | `src/lib/plugins/<id>/index.ts` | `plugins/host.svelte.ts` + `plugins/slots.svelte.ts` |

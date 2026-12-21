@@ -12,6 +12,7 @@
   import { toggleFullscreen, fsStyles, fsToggles } from '../fullscreen'
   import { slots } from '../plugins/slots.svelte'
   import { layouts, applyLayout } from '../layouts/registry'
+  import { appearances, applyAppearance } from '../appearances/registry'
   import { themeManager } from '../themes/manager.svelte'
   import { pickableVisualizers } from '../visualizers/registry'
   import { pluginHost } from '../plugins/host.svelte'
@@ -70,6 +71,7 @@
       return { label: (on ? 'Disable plugin: ' : 'Enable plugin: ') + d.name, sub: d.description, icon: d.icon as Component<any>, run: () => pluginHost.setEnabled(d.id, !on), group: 'Plugins', keywords: 'plugin extension ' + d.category }
     }),
     ...slots.commands.map((c) => ({ label: c.cmd.label, sub: c.pluginName, icon: c.cmd.icon ?? Puzzle, run: () => void c.cmd.run(), group: c.cmd.group ?? 'Plugins', keywords: c.cmd.keywords })),
+    ...appearances.map((a) => ({ label: 'Appearance: ' + a.name, sub: a.description, icon: Palette, run: () => void applyAppearance(a.id), group: 'Appearance' })),
     ...layouts.map((l) => ({ label: 'Layout: ' + l.name, sub: l.description, icon: l.icon, run: () => void applyLayout(l.id), group: 'Layouts' })),
     ...themeManager.all.map((t) => ({ label: 'Theme: ' + t.name, sub: t.mode === 'dark' ? 'Dark' : 'Light', icon: Palette, run: () => void themeManager.apply(t.id), group: 'Themes' })),
     ...pickableVisualizers.map((v) => ({ label: 'Visualizer: ' + v.name, sub: v.description, icon: AudioLines, run: () => layout.set({ vizStyle: v.id, vizEnabled: true }), group: 'Visualizers' })),

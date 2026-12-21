@@ -1,11 +1,12 @@
 # Extending Foxtrot
 
-Foxtrot has five registries that load files automatically: **themes**, **layouts**, **visualizers**, **fullscreen styles** and **plugins**. Each one uses Vite `import.meta.glob(..., { eager: true })`, so adding a file registers it. You never edit a list or an index.
+Foxtrot has six registries that load files automatically: **themes**, **layouts**, **appearances**, **visualizers**, **fullscreen styles** and **plugins**. Each one uses Vite `import.meta.glob(..., { eager: true })`, so adding a file registers it. You never edit a list or an index.
 
 | Registry | Add exactly this | Identity helper | Picked up by |
 |---|---|---|---|
 | Theme | `src/lib/themes/presets/<id>.ts` | `defineTheme` | `src/lib/themes/registry.ts` |
 | Layout | `src/lib/layouts/presets/<id>.ts` | `defineLayout` | `src/lib/layouts/registry.ts` |
+| Appearance | `src/lib/appearances/presets/<id>.ts` (+ `skins/<id>/` for its components) | `defineAppearance` | `src/lib/appearances/registry.ts` |
 | Visualizer | `src/lib/visualizers/presets/<id>.ts` | `defineVisualizer` | `src/lib/visualizers/registry.ts` |
 | Fullscreen style | `src/lib/fullscreen/styles/<id>.svelte` | `meta` export in `<script module>` | `src/lib/fullscreen/registry.ts` |
 | Plugin | `src/lib/plugins/<id>/index.ts` (+ any files in that folder), or the single file `src/lib/plugins/builtin/<id>.ts` for bundled ones | `definePlugin` | `src/lib/plugins/registry.ts` |
@@ -31,6 +32,7 @@ Run `npm run dev` and open `http://localhost:5173/` with any combination of thes
 |---|---|
 | `?theme=<id>` | Show this theme (it overrides the dark/light setting and is not saved). |
 | `?layout=<id>` | Apply this layout preset (silently, without the Undo toast). |
+| `?appearance=<id>` | Apply this appearance (theme + layout + skin components), silently. Applied before `layout` and `theme`. |
 | `?fs` / `?fs=<styleId>` | Open the fullscreen player, optionally in a given style. |
 | `?viz=<vizId>` / `?viz=off` | Select a visualizer and turn it on (also in the current fullscreen style), or turn it off. |
 | `?lyrics=1` / `?lyrics=0` | Turn the fullscreen lyrics column on or off. |
@@ -40,7 +42,7 @@ Run `npm run dev` and open `http://localhost:5173/` with any combination of thes
 | `?mini` | Render the mini-player window. |
 | `?overlay=<pluginId>[--<name>]` | Render a plugin's overlay window, as `api.openWindow()` would. |
 
-When any of `theme`, `layout`, `fs`, `viz`, `plugins` or `fresh` is present, the layout starts from the defaults rather than localStorage, so screenshots are reproducible. Examples:
+When any of `theme`, `layout`, `appearance`, `fs`, `viz`, `plugins` or `fresh` is present, the layout starts from the defaults rather than localStorage, so screenshots are reproducible. Examples:
 
 ```
 /?theme=daylight&layout=classic
@@ -193,6 +195,53 @@ export default defineLayout({
 | `fsStyle`, `fsLyrics`, `fsViz`, `vizStyle`, `vizEnabled`, `miniViz` | fullscreen and visualizer choices | `'immersive'`, `false`, `{immersive:true}`, `'bars'`, `true`, `false` |
 
 Out-of-range values are clamped and unknown ids are dropped (`normalize()` in `src/lib/stores/layout.svelte.ts`). The Settings > Layout card draws a schematic straight from the resolved preset, so you don't need a preview image. Write a `description` that names what changes.
+
+---
+
+## Appearances (skins)
+
+**File:** `src/lib/appearances/presets/<id>.ts` (+ a sibling folder `src/lib/appearances/skins/<id>/` for its components and CSS)
+
+A theme only changes colours and fonts, and a layout preset only moves the same panels. An **appearance** goes further: it picks a theme for each mode and a layout preset, and may **replace the markup** of a few key surfaces and reword some texts. The stores, actions, router and keyboard shortcuts are shared, so a skin only changes markup and style. Anything a skin does not replace falls back to the default component.
+
+```ts
+import { defineAppearance } from '../types'
+import MyBar from '../skins/my-skin/MyBar.svelte'
+import css from '../skins/my-skin/my-skin.css?raw'
+
+export default defineAppearance({
+  id: 'my-skin',
+  name: 'My skin',
+  description: 'Say what physically changes.',
+  order: 30,
+  preview: { bg: '#fff', surface: '#eee', text: '#111', accent: '#f00', sketch: 'capsule' },  // gallery card
+  themes: { dark: 'studio-dark', light: 'studio-light' },   // theme ids per mode (missing = keep the user's)
+  layout: 'classic',                                          // layout preset id
+  overrides: { sidebarWidth: 232, miniViz: false },          // LayoutData keys applied after the preset
+  components: { PlayerBar: MyBar, TrackRow: MyRow, NavItem: MyNavItem },   // all optional
+  rowHeight: { comfortable: 56, compact: 38 },                // track list rows, px
+  words: { 'section.nav': 'Browse', 'bar.nothing': 'Not playing' },
+  navIcons: { home: SomeLucideIcon },
+  css,                                                        // every rule starts with {skin}
+})
+```
+
+| Field | What it does |
+|---|---|
+| `themes` | Applied to `layout.themeDark` / `themeLight` (the mode must match). Put the skin's colours, fonts and bevels in themes, so the user can still switch themes inside a skin. |
+| `layout`, `overrides` | Applied like a layout preset (structural keys reset to the preset, list keys kept), then `overrides`. |
+| `components.PlayerBar` | Replaces the whole player bar. Build it from `components/playerbar/`: `BarModel` (width tiers, plugin slots, the user's button order), `fitSlot` (plugin chip fitting) and `BarRight.svelte` (the right-hand buttons, optionally with captions). Put `m.tier` on the bar element and bind its width to `m.width`; the narrow-window rules for the shared parts hang off those classes. Seek, volume and transport use the stores (`playerStore`). |
+| `components.TrackRow` | Renders the cells of one row (`TrackRowProps`: track, index, visible `cols`, `current`, `playing`, `dense`, `artistInTitle`). One root element per column, in the order of `cols`; the row's grid already has one track per column. Selection, drag and drop, double click, the context menu, keyboard navigation and virtual scrolling stay in `TrackTable`. |
+| `components.NavItem` | Renders the inside of each sidebar button (`NavItemProps`: id, label, icon, active, collapsed, badge, index). Routing, drag to reorder and the collapsed rail stay in `Sidebar`. Show the `badge` for `downloads`. |
+| `components.Sidebar` | Replaces the whole sidebar. Rarely needed. |
+| `rowHeight` | Track list row height (default 48 / 34). Rows are virtualised, so every row has exactly this height. |
+| `words` | Reworded texts (`WordKey` in `types.ts`: nav labels, section titles, "nothing playing", queue/lyrics captions). Read them with `word(key, fallback)` from `appearances/registry`. |
+| `navIcons` | Icon per nav id. |
+| `css` | Global CSS for what components cannot express (the seek bar, the table header, the sidebar frame). Every rule must start with `{skin}`, replaced by `:root[data-skin="<id>"]`. It is injected only while the skin is active and beats scoped component styles. Import it from a sibling file with `?raw`. |
+
+Rules for skin components: use design tokens, never hard-coded colours; keep every control reachable (the same `aria-label`s as the default, so shortcuts hints, plugin buttons and tests keep working); never navigate or play on your own, call the stores and actions; keep the default's width behaviour (no horizontal scrolling at 760 px and below). Persistence: the id lives in `layout.appearance` (`normalize` keeps old data loading: missing means `default`, and an id of a removed skin renders as the default). Apply with `applyAppearance(id)` (it shows a toast with **Undo**); every appearance also gets an "Appearance: <name>" command-palette entry and a card in Settings > Appearance. QA: `/?appearance=<id>`.
+
+The reference material and rules for the shipped skins (Deck, Studio) are in `APPEARANCES.local.md` (local, not committed): real designs by people (Winamp 2, Technics, Sony Discman, iPod, Apple HIG, iTunes, Braun), what to take from them and what to avoid.
 
 ---
 
