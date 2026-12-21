@@ -8,6 +8,7 @@ The release script uses the newest section as the update's release notes.
 
 ### New
 - Choose which buttons the player bar shows. In Settings → Layout → Player bar buttons, turn the sleep timer, lyrics, queue, mini player, fullscreen, volume and plugin buttons on or off, and drag them into any order. Your choice stays when you switch layout presets.
+- New music from your YouTube account. Sign in with Google in Settings → Integrations, and Discover shows new uploads from the music channels you follow, your liked music and your playlists, ready to download. Foxtrot only reads your account through YouTube's official API and never changes anything on it. You choose which channels count.
 
 ## 0.2.2 - 2026-12-08
 

@@ -707,6 +707,9 @@ pub struct Settings {
     pub embed_lyrics: bool,
     pub spotify_client_id: String,
     pub spotify_client_secret: String,
+    /// Own Google OAuth "Desktop app" client for the YouTube feed. Empty = the built-in client, if any.
+    pub youtube_client_id: String,
+    pub youtube_client_secret: String,
 
     // Playback
     pub volume: f32,
@@ -781,6 +784,8 @@ impl Default for Settings {
             embed_lyrics: true,
             spotify_client_id: String::new(),
             spotify_client_secret: String::new(),
+            youtube_client_id: String::new(),
+            youtube_client_secret: String::new(),
             volume: 0.8,
             crossfade_ms: 0,
             gapless: true,
@@ -872,4 +877,73 @@ pub struct RecommendationFeed {
     pub sections: Vec<RecSection>,
     /// True when there was too little listening history (seeds came from favorites/library).
     pub cold_start: bool,
+}
+
+// ---------------------------------------------------------------------------
+// YouTube account feed (official YouTube Data API v3, read-only). See youtube_account/.
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YtAccountStatus {
+    pub signed_in: bool,
+    /// The signed-in user's channel name and avatar, when they have a channel.
+    pub channel_title: Option<String>,
+    pub channel_thumb: Option<String>,
+    /// A client ID is available (built in or from settings), so sign-in can start.
+    pub has_client: bool,
+    /// The client comes from settings.youtube_client_id.
+    pub using_own_client: bool,
+    /// A sign-in is waiting for the browser.
+    pub signing_in: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YtVideo {
+    pub id: String,
+    pub title: String,
+    pub channel_id: String,
+    pub channel_title: String,
+    /// RFC 3339.
+    pub published_at: Option<String>,
+    pub duration_ms: Option<u64>,
+    pub thumbnail: Option<String>,
+    /// https://www.youtube.com/watch?v=<id>
+    pub url: String,
+    /// Best guess of artist and song title ("Artist - Title", "<artist> - Topic" channels).
+    pub artist: String,
+    pub track_title: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YtChannel {
+    pub id: String,
+    pub title: String,
+    pub thumbnail: Option<String>,
+    /// Whether its uploads go into the feed (the user's choice, else music_guess).
+    pub included: bool,
+    /// Heuristic: a "- Topic"/VEVO channel, or most recent uploads are in the Music category.
+    pub music_guess: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YtPlaylist {
+    pub id: String,
+    pub title: String,
+    pub thumbnail: Option<String>,
+    pub item_count: u32,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YtFeed {
+    /// Newest music uploads from included subscriptions, newest first.
+    pub uploads: Vec<YtVideo>,
+    /// Liked videos that are music, newest like first.
+    pub liked: Vec<YtVideo>,
+    pub playlists: Vec<YtPlaylist>,
+    /// Unix seconds.
+    pub fetched_at: i64,
 }
