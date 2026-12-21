@@ -66,6 +66,8 @@ pub fn classify(status: u16, body: &Value) -> ApiErr {
     let (reason, msg) = error_reason(body);
     match status {
         401 => ApiErr::Auth,
+        // The user did not tick the YouTube checkbox on Google's consent screen.
+        403 if reason == "insufficientPermissions" => ApiErr::Auth,
         403 if matches!(reason.as_str(), "quotaExceeded" | "dailyLimitExceeded" | "rateLimitExceeded" | "userRateLimitExceeded") => ApiErr::Quota,
         404 => ApiErr::NotFound,
         429 => ApiErr::Quota,
@@ -236,7 +238,12 @@ pub fn parse_playlists(body: &Value) -> Vec<crate::models::YtPlaylist> {
 
 pub async fn me(ctx: &Ctx) -> Result<Option<(String, Option<String>)>, ApiErr> {
     let body = get(ctx, "channels", &[("part", "snippet"), ("mine", "true")]).await?;
-    Ok(body["items"].as_array().and_then(|a| a.first()).map(|it| (s(&it["snippet"]["title"]), thumb(&it["snippet"]))))
+    Ok(parse_me(&body))
+}
+
+/// `channels?mine=true` -> the channel's name and avatar; `None` for an account without a channel.
+pub fn parse_me(body: &Value) -> Option<(String, Option<String>)> {
+    body["items"].as_array().and_then(|a| a.first()).map(|it| (s(&it["snippet"]["title"]), thumb(&it["snippet"])))
 }
 
 pub async fn subscriptions(ctx: &Ctx, cap: usize) -> Result<Vec<Sub>, ApiErr> {
@@ -350,6 +357,134 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].channel_title, "Chan");
         assert_eq!(items[0].thumbnail.as_deref(), Some("http://t"));
+    }
+
+    fn err_body(status: u16, reason: &str, message: &str) -> Value {
+        json!({"error": {"code": status, "message": message, "errors": [{"message": message, "domain": "youtube.quota", "reason": reason}]}})
+    }
+
+    #[test]
+    fn classifies_realistic_error_bodies() {
+        let quota = err_body(403, "quotaExceeded", "The request cannot be completed because you have exceeded your <a href=\"/youtube/v3/getting-started#quota\">quota</a>.");
+        assert_eq!(classify(403, &quota), ApiErr::Quota);
+        let nf = err_body(404, "playlistNotFound", "The playlist identified with the request's <code>playlistId</code> parameter cannot be found.");
+        assert_eq!(classify(404, &nf), ApiErr::NotFound);
+        let auth = json!({"error": {"code": 401, "message": "Request had invalid authentication credentials.", "errors": [{"message": "Invalid Credentials", "domain": "global", "reason": "authError", "location": "Authorization", "locationType": "header"}], "status": "UNAUTHENTICATED"}});
+        assert_eq!(classify(401, &auth), ApiErr::Auth);
+        assert_eq!(classify(403, &err_body(403, "insufficientPermissions", "Insufficient Permission")), ApiErr::Auth);
+        // Other 403s keep Google's message.
+        match classify(403, &err_body(403, "accessNotConfigured", "YouTube Data API v3 has not been used in project 1 before.")) {
+            ApiErr::Other(m) => assert!(m.contains("has not been used")),
+            other => panic!("{other:?}"),
+        }
+        // Error pages that are not JSON.
+        assert!(matches!(classify(502, &Value::Null), ApiErr::Other(m) if m.contains("502")));
+        assert_eq!(classify(429, &Value::Null), ApiErr::Quota);
+        // The messages shown to the user.
+        assert_eq!(AppError::from(ApiErr::Quota).to_string(), "YouTube's daily limit for this app is used up. Try again tomorrow.");
+    }
+
+    #[test]
+    fn parses_subscriptions_list() {
+        let body = json!({
+            "kind": "youtube#subscriptionListResponse", "etag": "e", "nextPageToken": "CAUQAA",
+            "pageInfo": {"totalResults": 3, "resultsPerPage": 50},
+            "items": [
+                {"kind": "youtube#subscription", "id": "s1", "snippet": {"publishedAt": "2020-01-01T00:00:00Z", "title": "Kavinsky - Topic",
+                    "description": "", "resourceId": {"kind": "youtube#channel", "channelId": "UCaaaaaaaaaaaaaaaaaaaaaa"},
+                    "channelId": "UCme", "thumbnails": {"default": {"url": "https://yt3.ggpht.com/d"}, "medium": {"url": "https://yt3.ggpht.com/m"}}}},
+                {"kind": "youtube#subscription", "id": "s2", "snippet": {"title": "No thumbs", "resourceId": {"channelId": "UCbbbbbbbbbbbbbbbbbbbbbb"}, "thumbnails": {}}},
+                {"kind": "youtube#subscription", "id": "s3", "snippet": {"title": "Broken, no resource id"}}
+            ]});
+        let (subs, next) = parse_subscriptions(&body);
+        assert_eq!(next.as_deref(), Some("CAUQAA"));
+        assert_eq!(subs.len(), 2);
+        assert_eq!(subs[0].thumbnail.as_deref(), Some("https://yt3.ggpht.com/m"));
+        assert_eq!(subs[1].thumbnail, None);
+        let (none, n) = parse_subscriptions(&json!({"kind": "youtube#subscriptionListResponse", "pageInfo": {"totalResults": 0}}));
+        assert!(none.is_empty() && n.is_none());
+    }
+
+    #[test]
+    fn parses_realistic_playlist_items_skipping_deleted_and_private() {
+        let body = json!({"kind": "youtube#playlistItemListResponse", "items": [
+            {"kind": "youtube#playlistItem", "id": "i1", "snippet": {"publishedAt": "2026-12-01T10:00:00Z", "channelId": "UCme", "title": "Artist - Song (Official Video)",
+                "thumbnails": {"default": {"url": "d"}, "high": {"url": "h"}}, "channelTitle": "Me", "videoOwnerChannelTitle": "Artist", "videoOwnerChannelId": "UCartist",
+                "playlistId": "PL1", "position": 0, "resourceId": {"kind": "youtube#video", "videoId": "vid1"}},
+             "contentDetails": {"videoId": "vid1", "videoPublishedAt": "2026-11-30T10:00:00Z"}},
+            {"kind": "youtube#playlistItem", "id": "i2", "snippet": {"publishedAt": "2026-12-01T10:00:00Z", "channelId": "UCme", "title": "Deleted video",
+                "description": "This video is unavailable.", "thumbnails": {}, "channelTitle": "Me", "playlistId": "PL1", "position": 1,
+                "resourceId": {"kind": "youtube#video", "videoId": "vid2"}}, "contentDetails": {"videoId": "vid2"}},
+            {"kind": "youtube#playlistItem", "id": "i3", "snippet": {"title": "Private video", "description": "This video is private.", "channelTitle": "Me",
+                "resourceId": {"kind": "youtube#video", "videoId": "vid3"}}, "contentDetails": {"videoId": "vid3"}},
+            {"kind": "youtube#playlistItem", "id": "i4", "snippet": {"title": "Only resource id", "channelTitle": "Me", "videoOwnerChannelTitle": "Owner",
+                "resourceId": {"kind": "youtube#video", "videoId": "vid4"}}},
+            {"kind": "youtube#playlistItem", "id": "i5", "snippet": {"title": "No video id at all"}}
+        ]});
+        let (items, next) = parse_playlist_items(&body);
+        assert!(next.is_none());
+        let ids: Vec<&str> = items.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, vec!["vid1", "vid4"]);
+        // The video owner wins over the playlist owner.
+        assert_eq!(items[0].channel_title, "Artist");
+        assert_eq!(items[0].channel_id, "UCartist");
+        assert_eq!(items[0].thumbnail.as_deref(), Some("h"));
+        assert_eq!(items[0].published_at.as_deref(), Some("2026-11-30T10:00:00Z"));
+        assert_eq!(items[1].published_at, None);
+    }
+
+    #[test]
+    fn parses_realistic_videos_list() {
+        let body = json!({"kind": "youtube#videoListResponse", "pageInfo": {"totalResults": 4, "resultsPerPage": 4}, "items": [
+            {"kind": "youtube#video", "id": "m1", "snippet": {"publishedAt": "2026-12-01T10:00:00Z", "channelId": "UCa", "title": "A - B", "channelTitle": "A",
+                "thumbnails": {"default": {"url": "d"}, "medium": {"url": "m"}, "high": {"url": "h"}, "standard": {"url": "s"}, "maxres": {"url": "x"}},
+                "categoryId": "10", "liveBroadcastContent": "none"}, "contentDetails": {"duration": "PT4M13S", "dimension": "2d", "definition": "hd"}},
+            {"kind": "youtube#video", "id": "m2", "snippet": {"channelId": "UCa", "title": "Long mix", "channelTitle": "A", "thumbnails": {"default": {"url": "d"}}, "categoryId": "10"},
+                "contentDetails": {"duration": "PT1H2M3S"}},
+            {"kind": "youtube#video", "id": "live", "snippet": {"channelId": "UCa", "title": "Live", "channelTitle": "A", "categoryId": "22", "liveBroadcastContent": "live"},
+                "contentDetails": {"duration": "P0D"}},
+            {"kind": "youtube#video", "id": "nocontent", "snippet": {"channelId": "UCa", "title": "x", "channelTitle": "A"}}
+        ]});
+        let (v, _) = parse_videos(&body);
+        assert_eq!(v.len(), 4);
+        assert_eq!(v[0].thumbnail.as_deref(), Some("m"));
+        assert_eq!(v[0].duration_ms, Some(253_000));
+        assert!(v[0].is_music());
+        assert_eq!(v[1].thumbnail.as_deref(), Some("d"));
+        assert_eq!(v[1].duration_ms, Some(3_723_000));
+        assert!(!v[2].is_music());
+        // A zero or missing duration becomes None in the final video.
+        assert_eq!(v[2].clone().into_video().duration_ms, None);
+        assert_eq!(v[3].clone().into_video().duration_ms, None);
+        assert!(!v[3].is_music());
+        let video = v[0].clone().into_video();
+        assert_eq!(video.url, "https://www.youtube.com/watch?v=m1");
+        assert_eq!((video.artist.as_str(), video.track_title.as_str()), ("A", "B"));
+        // An empty response (all ids unavailable).
+        assert!(parse_videos(&json!({"kind": "youtube#videoListResponse", "items": []})).0.is_empty());
+    }
+
+    #[test]
+    fn parses_playlists_list() {
+        let body = json!({"kind": "youtube#playlistListResponse", "items": [
+            {"kind": "youtube#playlist", "id": "PL1", "snippet": {"title": "Favs", "thumbnails": {"medium": {"url": "m"}}}, "contentDetails": {"itemCount": 12}},
+            {"kind": "youtube#playlist", "id": "PL2", "snippet": {"title": "Empty"}},
+            {"kind": "youtube#playlist", "snippet": {"title": "no id"}}
+        ]});
+        let p = parse_playlists(&body);
+        assert_eq!(p.len(), 2);
+        assert_eq!((p[0].item_count, p[0].thumbnail.as_deref()), (12, Some("m")));
+        assert_eq!((p[1].item_count, p[1].thumbnail.clone()), (0, None));
+        assert!(parse_playlists(&json!({})).is_empty());
+    }
+
+    #[test]
+    fn channels_mine_empty_items_has_no_channel() {
+        // `me` reads the first item; an account without a YouTube channel has none.
+        let body = json!({"kind": "youtube#channelListResponse", "pageInfo": {"totalResults": 0, "resultsPerPage": 5}});
+        assert!(parse_me(&body).is_none());
+        let with = json!({"items": [{"kind": "youtube#channel", "id": "UCme", "snippet": {"title": "Me", "thumbnails": {"default": {"url": "d"}}}}]});
+        assert_eq!(parse_me(&with), Some(("Me".to_string(), Some("d".to_string()))));
     }
 
     #[test]

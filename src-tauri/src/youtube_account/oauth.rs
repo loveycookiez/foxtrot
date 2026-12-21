@@ -128,6 +128,15 @@ async fn wait_for_code(listener: TcpListener, state: &str) -> AppResult<String> 
     }
 }
 
+/// `wait_for_code` bounded by a cancel signal and a time limit.
+async fn wait_limited(listener: TcpListener, state: &str, cancel: Arc<Notify>, limit: Duration) -> AppResult<String> {
+    tokio::select! {
+        r = wait_for_code(listener, state) => r,
+        _ = cancel.notified() => Err(AppError::Other("Sign-in cancelled.".into())),
+        _ = tokio::time::sleep(limit) => Err(AppError::Other("Sign-in timed out. Try again.".into())),
+    }
+}
+
 /// Runs the whole flow and stores the refresh token. Returns on success.
 pub async fn run(app: &AppHandle, ctx: &super::Ctx, cancel: Arc<Notify>) -> AppResult<()> {
     let (client_id, client_secret) = ctx
@@ -156,11 +165,7 @@ pub async fn run(app: &AppHandle, ctx: &super::Ctx, cancel: Arc<Notify>) -> AppR
     .map_err(|e| AppError::Other(e.to_string()))?;
     app.opener().open_url(auth.as_str(), None::<&str>).map_err(|e| AppError::Other(format!("Could not open the browser: {e}")))?;
 
-    let code = tokio::select! {
-        r = wait_for_code(listener, &state) => r?,
-        _ = cancel.notified() => return Err(AppError::Other("Sign-in cancelled.".into())),
-        _ = tokio::time::sleep(WAIT) => return Err(AppError::Other("Sign-in timed out. Try again.".into())),
-    };
+    let code = wait_limited(listener, &state, cancel, WAIT).await?;
 
     let resp = client()
         .post(TOKEN_URL)
@@ -212,5 +217,103 @@ mod tests {
         let d = parse_redirect("GET /?error=access_denied&state=xyz HTTP/1.1\r\n\r\n").unwrap();
         assert_eq!(d.error.as_deref(), Some("access_denied"));
         assert!(parse_redirect("POST / HTTP/1.1\r\n\r\n").is_none());
+    }
+
+    /// Sends a raw request to the loopback listener and returns the full reply.
+    async fn send(port: u16, request: &str) -> String {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        s.write_all(request.as_bytes()).await.unwrap();
+        let mut out = Vec::new();
+        let _ = tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut out)).await;
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    async fn listener() -> (TcpListener, u16) {
+        let l = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let p = l.local_addr().unwrap().port();
+        (l, p)
+    }
+
+    #[tokio::test]
+    async fn loopback_returns_code_for_matching_state() {
+        let (l, port) = listener().await;
+        let wait = tokio::spawn(wait_limited(l, "st4te", Arc::new(Notify::new()), Duration::from_secs(10)));
+        let reply = send(port, "GET /?state=st4te&code=4%2F0AbC-d&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fyoutube.readonly HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
+        assert!(reply.starts_with("HTTP/1.1 200 OK"), "{reply}");
+        assert!(reply.contains("text/html") && reply.contains("signed in"));
+        assert_eq!(wait.await.unwrap().unwrap(), "4/0AbC-d");
+    }
+
+    #[tokio::test]
+    async fn loopback_ignores_favicon_and_wrong_state() {
+        let (l, port) = listener().await;
+        let wait = tokio::spawn(wait_limited(l, "good", Arc::new(Notify::new()), Duration::from_secs(10)));
+        let fav = send(port, "GET /favicon.ico HTTP/1.1\r\nHost: x\r\n\r\n").await;
+        assert!(fav.starts_with("HTTP/1.1 400"), "{fav}");
+        let wrong = send(port, "GET /?state=evil&code=stolen HTTP/1.1\r\n\r\n").await;
+        assert!(wrong.starts_with("HTTP/1.1 400"), "{wrong}");
+        let post = send(port, "POST /?state=good&code=x HTTP/1.1\r\n\r\n").await;
+        assert!(post.starts_with("HTTP/1.1 400"));
+        assert!(!wait.is_finished());
+        let ok = send(port, "GET /?code=right&state=good HTTP/1.1\r\n\r\n").await;
+        assert!(ok.starts_with("HTTP/1.1 200"));
+        assert_eq!(wait.await.unwrap().unwrap(), "right");
+    }
+
+    #[tokio::test]
+    async fn loopback_access_denied_is_a_clear_error() {
+        let (l, port) = listener().await;
+        let wait = tokio::spawn(wait_limited(l, "s", Arc::new(Notify::new()), Duration::from_secs(10)));
+        let reply = send(port, "GET /?error=access_denied&state=s HTTP/1.1\r\n\r\n").await;
+        assert!(reply.starts_with("HTTP/1.1 200"));
+        let err = wait.await.unwrap().unwrap_err().to_string();
+        assert!(err.contains("not granted"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn loopback_error_without_matching_state_is_ignored() {
+        let (l, port) = listener().await;
+        let wait = tokio::spawn(wait_limited(l, "s", Arc::new(Notify::new()), Duration::from_secs(10)));
+        let reply = send(port, "GET /?error=access_denied HTTP/1.1\r\n\r\n").await;
+        assert!(reply.starts_with("HTTP/1.1 400"));
+        assert!(!wait.is_finished());
+        wait.abort();
+    }
+
+    #[tokio::test]
+    async fn loopback_survives_idle_connection() {
+        let (l, port) = listener().await;
+        let wait = tokio::spawn(wait_limited(l, "s", Arc::new(Notify::new()), Duration::from_secs(20)));
+        // A browser preconnect that never sends anything must not block the real request forever.
+        let _idle = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let ok = send(port, "GET /?code=c&state=s HTTP/1.1\r\n\r\n").await;
+        assert!(ok.starts_with("HTTP/1.1 200"));
+        assert_eq!(wait.await.unwrap().unwrap(), "c");
+    }
+
+    #[tokio::test]
+    async fn loopback_cancel_and_timeout() {
+        let (l, _) = listener().await;
+        let cancel = Arc::new(Notify::new());
+        let h = tokio::spawn(wait_limited(l, "s", cancel.clone(), Duration::from_secs(30)));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        cancel.notify_one();
+        assert!(h.await.unwrap().unwrap_err().to_string().contains("cancelled"));
+
+        let (l, _) = listener().await;
+        let err = wait_limited(l, "s", Arc::new(Notify::new()), Duration::from_millis(100)).await.unwrap_err();
+        assert!(err.to_string().contains("timed out"));
+    }
+
+    #[test]
+    fn cancel_handle_registry() {
+        let n = arm_cancel();
+        cancel();
+        // notify_one stores a permit, so a waiter that starts later still wakes.
+        let woke = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap().block_on(async {
+            tokio::time::timeout(Duration::from_millis(200), n.notified()).await.is_ok()
+        });
+        assert!(woke);
+        disarm_cancel();
     }
 }

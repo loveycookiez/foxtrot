@@ -16,13 +16,17 @@ const FALLBACK_KEY: &str = "yt_token_fallback";
 static ACCESS: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 static REFRESH_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-fn kr_entry() -> Result<keyring::Entry, String> {
-    keyring::Entry::new(SERVICE, KEYRING_USER).map_err(|e| e.to_string())
+fn kr_entry(service: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new(service, KEYRING_USER).map_err(|e| e.to_string())
 }
 
 /// Reads the refresh token: credential store first, then the kv fallback. Blocking.
 pub fn load_refresh(db: &Db) -> Option<String> {
-    match kr_entry().and_then(|e| e.get_password().map_err(|err| match err {
+    load_refresh_in(db, SERVICE)
+}
+
+fn load_refresh_in(db: &Db, service: &str) -> Option<String> {
+    match kr_entry(service).and_then(|e| e.get_password().map_err(|err| match err {
         keyring::Error::NoEntry => String::new(),
         other => other.to_string(),
     })) {
@@ -36,7 +40,11 @@ pub fn load_refresh(db: &Db) -> Option<String> {
 
 /// Stores the refresh token. Blocking.
 pub fn save_refresh(db: &Db, token: &str) {
-    match kr_entry().and_then(|e| e.set_password(token).map_err(|e| e.to_string())) {
+    save_refresh_in(db, SERVICE, token)
+}
+
+fn save_refresh_in(db: &Db, service: &str, token: &str) {
+    match kr_entry(service).and_then(|e| e.set_password(token).map_err(|e| e.to_string())) {
         Ok(()) => {
             let _ = db.with(|c| Ok(c.execute("DELETE FROM kv WHERE key = ?1", [FALLBACK_KEY])?));
         }
@@ -51,14 +59,18 @@ pub fn save_refresh(db: &Db, token: &str) {
 
 /// Deletes the refresh token everywhere and drops the access token. Blocking.
 pub fn delete_refresh(db: &Db) {
-    if let Ok(e) = kr_entry() {
+    delete_refresh_in(db, SERVICE);
+    *ACCESS.lock() = None;
+}
+
+fn delete_refresh_in(db: &Db, service: &str) {
+    if let Ok(e) = kr_entry(service) {
         match e.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => {}
             Err(err) => log::warn!("youtube: could not delete the stored token: {err}"),
         }
     }
     let _ = db.with(|c| Ok(c.execute("DELETE FROM kv WHERE key = ?1", [FALLBACK_KEY])?));
-    *ACCESS.lock() = None;
 }
 
 pub async fn has_refresh(db: &Db) -> bool {
@@ -134,15 +146,105 @@ pub async fn access_token(ctx: &Ctx) -> Result<String, ApiErr> {
         scope: None,
         error: None,
     });
-    if body.error.as_deref() == Some("invalid_grant") {
-        delete_refresh_async(&ctx.db).await;
-        return Err(ApiErr::Auth);
-    }
-    match body.access_token {
-        Some(t) if status.is_success() => {
-            set_access(&t, body.expires_in.unwrap_or(3600));
+    match interpret_refresh(status.as_u16(), &body) {
+        Refresh::Token(t, life) => {
+            set_access(&t, life);
             Ok(t)
         }
-        _ => Err(ApiErr::Other(format!("YouTube sign-in refresh failed (HTTP {}).", status.as_u16()))),
+        Refresh::Revoked => {
+            delete_refresh_async(&ctx.db).await;
+            Err(ApiErr::Auth)
+        }
+        Refresh::Failed(msg) => Err(ApiErr::Other(msg)),
+    }
+}
+
+/// What a refresh-token request came back with.
+#[derive(Debug, PartialEq)]
+pub enum Refresh {
+    /// A new access token and its lifetime in seconds.
+    Token(String, u64),
+    /// The grant is gone (revoked, expired or the client changed): the user is signed out.
+    Revoked,
+    Failed(String),
+}
+
+pub fn interpret_refresh(status: u16, body: &TokenResponse) -> Refresh {
+    // Google answers 400 {"error":"invalid_grant"}; a deleted client is 401 invalid_client.
+    if matches!(body.error.as_deref(), Some("invalid_grant" | "unauthorized_client")) {
+        return Refresh::Revoked;
+    }
+    match &body.access_token {
+        Some(t) if (200..300).contains(&status) && !t.is_empty() => Refresh::Token(t.clone(), body.expires_in.unwrap_or(3600)),
+        _ => Refresh::Failed(match body.error.as_deref() {
+            Some(e) => format!("YouTube sign-in refresh failed ({e})."),
+            None => format!("YouTube sign-in refresh failed (HTTP {status})."),
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(s: &str) -> TokenResponse {
+        serde_json::from_str(s).unwrap()
+    }
+
+    #[test]
+    fn refresh_success_response() {
+        let b = parse(r#"{"access_token":"ya29.a0Af","expires_in":3599,"scope":"https://www.googleapis.com/auth/youtube.readonly","token_type":"Bearer"}"#);
+        assert_eq!(interpret_refresh(200, &b), Refresh::Token("ya29.a0Af".into(), 3599));
+        let no_life = parse(r#"{"access_token":"t"}"#);
+        assert_eq!(interpret_refresh(200, &no_life), Refresh::Token("t".into(), 3600));
+    }
+
+    #[test]
+    fn refresh_invalid_grant_means_signed_out() {
+        let b = parse(r#"{"error":"invalid_grant","error_description":"Token has been expired or revoked."}"#);
+        assert_eq!(interpret_refresh(400, &b), Refresh::Revoked);
+    }
+
+    #[test]
+    fn refresh_other_failures() {
+        let b = parse(r#"{"error":"invalid_client","error_description":"The OAuth client was not found."}"#);
+        assert!(matches!(interpret_refresh(401, &b), Refresh::Failed(m) if m.contains("invalid_client")));
+        let empty = parse("{}");
+        assert!(matches!(interpret_refresh(503, &empty), Refresh::Failed(m) if m.contains("503")));
+        // A success status without a token is still a failure.
+        assert!(matches!(interpret_refresh(200, &empty), Refresh::Failed(_)));
+    }
+
+    #[test]
+    fn access_token_cache_expiry() {
+        set_access("tok", 3600);
+        assert_eq!(cached_access().as_deref(), Some("tok"));
+        invalidate_access();
+        assert!(cached_access().is_none());
+        // Very short lives still last at least 30 s, never underflow.
+        set_access("short", 0);
+        assert_eq!(cached_access().as_deref(), Some("short"));
+        invalidate_access();
+    }
+
+    #[test]
+    fn refresh_token_roundtrip_in_isolated_service() {
+        let db = Db::open_in_memory().unwrap();
+        let service = format!("app.foxtrot.player.test.{}", std::process::id());
+        assert_eq!(load_refresh_in(&db, &service), None);
+        save_refresh_in(&db, &service, "1//refresh");
+        assert_eq!(load_refresh_in(&db, &service).as_deref(), Some("1//refresh"));
+        delete_refresh_in(&db, &service);
+        assert_eq!(load_refresh_in(&db, &service), None);
+    }
+
+    #[test]
+    fn kv_fallback_is_used_and_cleared() {
+        let db = Db::open_in_memory().unwrap();
+        kv_set(&db, FALLBACK_KEY, &"fallback-token".to_string()).unwrap();
+        let service = format!("app.foxtrot.player.test.fb.{}", std::process::id());
+        assert_eq!(load_refresh_in(&db, &service).as_deref(), Some("fallback-token"));
+        delete_refresh_in(&db, &service);
+        assert_eq!(load_refresh_in(&db, &service), None);
     }
 }
