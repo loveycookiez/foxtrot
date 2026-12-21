@@ -10,7 +10,8 @@
   import { slots } from '../../plugins/slots.svelte'
   import { ui } from '../../stores/ui.svelte'
   import { toasts } from '../../stores/toasts.svelte'
-  import { RotateCcw, Check } from '@lucide/svelte'
+  import { arrangeBar, isPluginBarId, mergeBarEdit, moveBarButton, PLAYER_BAR_META } from '../../layouts/playerBar'
+  import { RotateCcw, Check, GripVertical } from '@lucide/svelte'
 
   const d = $derived(layout.d)
   const set = (p: Partial<LayoutData>) => layout.set(p)
@@ -23,6 +24,13 @@
   const ALIGN: Opt<'center' | 'start'> = [['center', 'Centered'], ['start', 'Left']]
   const DENS: Opt<'auto' | 'comfortable' | 'compact'> = [['auto', 'Follow setting'], ['comfortable', 'Comfortable'], ['compact', 'Compact']]
   const TABS: Opt<'queue' | 'lyrics' | 'info'> = [['queue', 'Queue'], ['lyrics', 'Lyrics'], ['info', 'Info']]
+  // Player bar buttons: the bar's right-hand group, in order. Plugins only show while they have a bar item.
+  const barPlugins = $derived([...new Map(slots.playerBar.map((x) => [x.pluginId, x.pluginName])).entries()])
+  const barList = $derived(arrangeBar(d.playerBarButtons, barPlugins.map(([id]) => id)))
+  const barName = (id: string) => (isPluginBarId(id) ? (barPlugins.find(([p]) => 'plugin:' + p === id)?.[1] ?? id) : PLAYER_BAR_META[id] ?? id)
+  const saveBar = (edited: typeof barList) => set({ playerBarButtons: mergeBarEdit(d.playerBarButtons, edited) })
+  let dragBtn = $state('')
+  let overBtn = $state('')
   const widgetName = (id: string) => WIDGET_META[id] ?? slots.homeWidgets.find((x) => x.id === id)?.title ?? null
 </script>
 
@@ -54,6 +62,25 @@
   <SettingRow label="Player controls" desc="Center the transport controls, or align them to the left."><Seg options={PBAL} value={d.playerBar} onpick={(v) => set({ playerBar: v })} /></SettingRow>
   <SettingRow label="Side panel tab" desc="Which tab the right panel (queue, lyrics, info) shows."><Seg options={TABS} value={d.rightTab} onpick={(v) => set({ rightTab: v })} /></SettingRow>
   <SettingRow label="Show side panel"><label class="switch"><input type="checkbox" checked={d.rightOpen} onchange={(e) => set({ rightOpen: e.currentTarget.checked })} /><span></span></label></SettingRow>
+</div>
+
+<h3>Player bar buttons</h3>
+<p class="help dim">Turn buttons on or off and drag them into the order you like. Play, previous, next and the seek bar always stay. On a narrow window some buttons still hide to make room.</p>
+<div class="card sec">
+  {#each barList as b, i (b.id)}
+    {@const below = barList.findIndex((x) => x.id === dragBtn) < i}
+    <div
+      class="pbrow" class:over={overBtn === b.id && dragBtn && dragBtn !== b.id} class:below class:dragging={dragBtn === b.id}
+      draggable="true" role="listitem"
+      ondragstart={(e) => { dragBtn = b.id; e.dataTransfer!.setData('application/x-foxtrot-playerbar', b.id); e.dataTransfer!.effectAllowed = 'move' }}
+      ondragover={(e) => { if (dragBtn) { e.preventDefault(); overBtn = b.id } }}
+      ondrop={(e) => { e.preventDefault(); if (dragBtn) saveBar(moveBarButton(barList, dragBtn, b.id)); dragBtn = ''; overBtn = '' }}
+      ondragend={() => { dragBtn = ''; overBtn = '' }}
+    >
+      <span class="grip" title="Drag to reorder"><GripVertical size={14} /></span>
+      <SettingRow label={barName(b.id)} desc={isPluginBarId(b.id) ? 'Plugin' : ''}><label class="switch"><input type="checkbox" checked={b.visible} aria-label="Show {barName(b.id)}" onchange={(e) => saveBar(barList.map((x) => (x.id === b.id ? { ...x, visible: e.currentTarget.checked } : x)))} /><span></span></label></SettingRow>
+    </div>
+  {/each}
 </div>
 
 <h3>Content</h3>
@@ -101,5 +128,12 @@
   .ok { margin-left: auto; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); flex: none; }
   .pd { font-size: 11.5px; line-height: 1.35; padding: 0 2px 2px; }
   .sl { width: 220px; }
+  .pbrow { display: flex; align-items: center; gap: 10px; border-bottom: var(--border-w) solid var(--border); cursor: grab; }
+  .pbrow:last-child { border-bottom: 0; }
+  .pbrow > :global(.r) { flex: 1; border-bottom: 0; }
+  .pbrow.over { box-shadow: 0 -2px 0 var(--accent); }
+  .pbrow.over.below { box-shadow: 0 2px 0 var(--accent); }
+  .pbrow.dragging { opacity: 0.5; }
+  .grip { color: var(--text-3, var(--text-2)); display: grid; place-items: center; flex: none; }
   .val { min-width: 62px; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--text-2); text-align: right; }
 </style>

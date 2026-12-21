@@ -32,7 +32,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   ]),
   ...E('layout', 'Layout', [
     ['Layout presets', 'compact focus studio gallery widescreen'], ['Sidebar position', 'left right'], ['Navigation style', 'tabs sidebar'],
-    ['Player bar', 'position top bottom floating compact'], ['Content width', 'max'], ['Cover size', 'scale'], ['Home sections', 'widgets order'],
+    ['Player bar', 'position top bottom floating compact'], ['Player bar buttons', 'hide show order reorder sleep timer lyrics queue mini fullscreen volume'], ['Content width', 'max'], ['Cover size', 'scale'], ['Home sections', 'widgets order'],
     ['Track list columns', 'table'],
   ]),
   ...E('plugins', 'Plugins', [['Plugins', 'extensions enable disable addons'], ['Scrobbling', 'listenbrainz scrobble listens last.fm plugin']]),

@@ -4,6 +4,11 @@ Shown inside Foxtrot once after an update (Settings → About shows it any time)
 Format: `## <version> - <YYYY-MM-DD>`, optional `### <group>` headings, and `- ` bullets.
 The release script uses the newest section as the update's release notes.
 
+## 0.2.3 - 2026-12-21
+
+### New
+- Choose which buttons the player bar shows. In Settings → Layout → Player bar buttons, turn the sleep timer, lyrics, queue, mini player, fullscreen, volume and plugin buttons on or off, and drag them into any order. Your choice stays when you switch layout presets.
+
 ## 0.2.2 - 2026-12-08
 
 ### New

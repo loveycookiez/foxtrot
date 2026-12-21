@@ -9,6 +9,7 @@
   import { toggleFullscreen } from '../fullscreen'
   import { playerStore as p } from '../stores/player.svelte'
   import { layout } from '../stores/layout.svelte'
+  import { arrangeBar, isPluginBarId, pluginBarId, pluginBarVisible } from '../layouts/playerBar'
   import { ui, type MenuItem } from '../stores/ui.svelte'
   import { nav } from '../stores/router.svelte'
   import { toggleFavorite } from '../actions'
@@ -39,8 +40,11 @@
   const tier = $derived(barW <= 300 ? 'nw1 nw2 nw3 nw4 nw5' : barW <= 560 ? 'nw1 nw2 nw3 nw4' : barW <= 720 ? 'nw1 nw2 nw3' : barW <= 900 ? 'nw1 nw2' : barW <= 1040 ? 'nw1' : '')
   const variant = $derived(layout.d.playerBarVariant)
   const compact = $derived(variant === 'compact')
-  const leftItems = $derived(slots.playerBar.filter((x) => x.side === 'left'))
+  const leftItems = $derived(slots.playerBar.filter((x) => x.side === 'left' && pluginBarVisible(layout.d.playerBarButtons, x.pluginId)))
   const rightItems = $derived(slots.playerBar.filter((x) => x.side !== 'left'))
+  /** Right-hand group in the user's order (Settings > Layout). Hiding by choice happens here; hiding for
+      narrow widths stays in CSS (the nw tiers) and in fitSlot. */
+  const bar = $derived(arrangeBar(layout.d.playerBarButtons, [...new Set(rightItems.map((x) => x.pluginId))]))
 
   /**
    * Plugin chips must never collide with the built-in controls. When a group (left: cover/title,
@@ -64,9 +68,8 @@
     }
     function run() {
       raf = 0
-      const slot = node.querySelector<HTMLElement>(':scope > .slot')
-      if (!slot) return
-      const kids = Array.from(slot.children) as HTMLElement[]
+      const kids = Array.from(node.querySelectorAll<HTMLElement>(':scope > .slot > *'))
+      if (!kids.length) return
       for (const k of kids) k.style.removeProperty('display')
       for (let i = kids.length - 1; i >= 0 && !fits(); i--) kids[i].style.setProperty('display', 'none', 'important')
     }
@@ -120,18 +123,30 @@
   </div>
 
   <div class="right" use:fitSlot={'right'}>
-    {#if rightItems.length}<div class="slot"><PluginOutlet entries={rightItems} compact /></div>{/if}
-    <button class="icon-btn" class:on={sleepActive} onclick={sleepMenu} aria-label="Sleep timer" title={sleepActive ? 'Sleep timer active' : 'Sleep timer'}><Timer size={17} /></button>
-    <button class="icon-btn" class:on={layout.d.rightOpen && layout.d.rightTab === 'lyrics'} onclick={() => layout.openRight('lyrics')} aria-label="Lyrics" title="Lyrics ({MOD}+L)"><Mic2 size={17} /></button>
-    <button class="icon-btn" class:on={layout.d.rightOpen && layout.d.rightTab === 'queue'} onclick={() => layout.openRight('queue')} aria-label="Queue" title="Queue ({MOD}+Q)"><ListMusic size={17} /></button>
-    <button class="icon-btn" onclick={() => void guard(windowApi.toggleMini())} aria-label="Mini player" title="Mini player"><PictureInPicture2 size={16} /></button>
-    <button class="icon-btn" onclick={() => void toggleFullscreen()} aria-label="Fullscreen player" title="Fullscreen (F)"><Maximize size={16} /></button>
-    <div class="vol" onwheel={wheel} role="group" aria-label="Volume">
-      <button class="icon-btn" onclick={() => void p.toggleMute()} aria-label={p.s.muted ? 'Unmute' : 'Mute'} title="Mute (M)">
-        {#if vol === 0}<VolumeX size={17} />{:else if vol < 0.5}<Volume1 size={17} />{:else}<Volume2 size={17} />{/if}
-      </button>
-      <Slider value={vol} min={0} max={1} step={0.01} label="Volume" oninput={(v) => void p.setVolume(v)} />
-    </div>
+    {#each bar as b (b.id)}
+      {#if !b.visible}
+        <!-- hidden in Settings > Layout -->
+      {:else if isPluginBarId(b.id)}
+        <div class="slot"><PluginOutlet entries={rightItems.filter((x) => pluginBarId(x.pluginId) === b.id)} compact /></div>
+      {:else if b.id === 'sleep'}
+        <button class="icon-btn" class:on={sleepActive} onclick={sleepMenu} aria-label="Sleep timer" title={sleepActive ? 'Sleep timer active' : 'Sleep timer'}><Timer size={17} /></button>
+      {:else if b.id === 'lyrics'}
+        <button class="icon-btn" class:on={layout.d.rightOpen && layout.d.rightTab === 'lyrics'} onclick={() => layout.openRight('lyrics')} aria-label="Lyrics" title="Lyrics ({MOD}+L)"><Mic2 size={17} /></button>
+      {:else if b.id === 'queue'}
+        <button class="icon-btn" class:on={layout.d.rightOpen && layout.d.rightTab === 'queue'} onclick={() => layout.openRight('queue')} aria-label="Queue" title="Queue ({MOD}+Q)"><ListMusic size={17} /></button>
+      {:else if b.id === 'mini'}
+        <button class="icon-btn" onclick={() => void guard(windowApi.toggleMini())} aria-label="Mini player" title="Mini player"><PictureInPicture2 size={16} /></button>
+      {:else if b.id === 'fullscreen'}
+        <button class="icon-btn" onclick={() => void toggleFullscreen()} aria-label="Fullscreen player" title="Fullscreen (F)"><Maximize size={16} /></button>
+      {:else if b.id === 'volume'}
+        <div class="vol" onwheel={wheel} role="group" aria-label="Volume">
+          <button class="icon-btn" onclick={() => void p.toggleMute()} aria-label={p.s.muted ? 'Unmute' : 'Mute'} title="Mute (M)">
+            {#if vol === 0}<VolumeX size={17} />{:else if vol < 0.5}<Volume1 size={17} />{:else}<Volume2 size={17} />{/if}
+          </button>
+          <Slider value={vol} min={0} max={1} step={0.01} label="Volume" oninput={(v) => void p.setVolume(v)} />
+        </div>
+      {/if}
+    {/each}
   </div>
 </footer>
 

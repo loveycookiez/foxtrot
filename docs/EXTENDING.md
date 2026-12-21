@@ -421,7 +421,7 @@ When a setting changes, the plugin is torn down and set up again, unless you imp
 | `registerShortcut({keys,run,label?,allowInInputs?})` | In-app shortcut (`"Ctrl+Shift+K"`, `"Alt+ArrowUp"`, `"F8"`). It is checked before the built-in keys, so avoid the bare keys the app uses (Space, M, S, R, F, L, V, T, ?). |
 | `registerGlobalShortcut(keys, run)` | OS-wide shortcut via `tauri-plugin-global-shortcut`. **Async**: `await` it. In the browser mock it is an in-app shortcut. It fails if another app owns the combination, so catch the error and tell the user. |
 | `registerTrackMenuItem({label, icon?, danger?, when?, action})` | Track context-menu item. `label`, `when` and `action` receive the selected `Track[]`. |
-| `registerPlayerBarItem(Component, props?, {side?: 'left' \| 'right', order?})` | Small component in the player bar. Keep it about 32px tall, and use `.icon-btn` for buttons. |
+| `registerPlayerBarItem(Component, props?, {side?: 'left' \| 'right', order?})` | Small component in the player bar. Keep it about 32px tall, and use `.icon-btn` for buttons. Users can hide all of a plugin's player bar items, and move its right-hand items, in Settings > Layout > Player bar buttons (id `plugin:<pluginId>`, see `src/lib/layouts/playerBar.ts`). |
 | `registerHomeWidget({id, title, component, props?})` | Home section. The user can reorder or hide it (layout id `plugin:<pluginId>:<id>`). |
 | `registerOverlay(Component, props?)` | Rendered at the app root (above the views, below modals). Position it with `position: fixed` and `pointer-events` carefully. |
 | `registerSettingsSection(Component, props?)` | Extra UI under your card in Settings > Plugins. |
