@@ -35,6 +35,7 @@ Run `npm run dev` and open `http://localhost:5173/` with any combination of thes
 | `?viz=<vizId>` / `?viz=off` | Select a visualizer and turn it on (also in the current fullscreen style), or turn it off. |
 | `?lyrics=1` / `?lyrics=0` | Turn the fullscreen lyrics column on or off. |
 | `?play` | The mock starts in the *playing* state, so the spectrum moves and the visualizers animate. |
+| `?ytnoclient` | YouTube starts signed out with no Google client, as in a fresh install. Entering a client ID in Settings unlocks sign-in. |
 | `?plugins=a,b` | Enable exactly these plugins. `?plugins=` with an empty value disables all of them. |
 | `?fresh` | Ignore the stored layout and start from the defaults. |
 | `?mini` | Render the mini-player window. |

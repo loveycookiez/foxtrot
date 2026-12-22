@@ -167,10 +167,12 @@ let jobs: T.DownloadJob[] = []
 const cand = (title: string, channel: string, score: number, reasons: string[]): T.MatchCandidate =>
   ({ url: 'https://youtube.com/watch?v=' + Math.random().toString(36).slice(2, 9), title, channel, durationMs: 200000, thumbnailUrl: null, score, reasons })
 // ---------- YouTube account feed (fake)
-let ytSignedIn = true
+/** `?ytnoclient`: signed out, with no Google client until one is entered in Settings. */
+const ytNoClient = typeof location !== 'undefined' && new URLSearchParams(location.search).has('ytnoclient')
+let ytSignedIn = !ytNoClient
 let ytSigningIn = false
 let ytCancel: (() => void) | null = null
-const ytStatus = (): T.YtAccountStatus => ({ signedIn: ytSignedIn, channelTitle: ytSignedIn ? 'Sam Listener' : null, channelThumb: null, hasClient: true, usingOwnClient: false, signingIn: ytSigningIn })
+const ytStatus = (): T.YtAccountStatus => ({ signedIn: ytSignedIn, channelTitle: ytSignedIn ? 'Sam Listener' : null, channelThumb: null, hasClient: !ytNoClient || !!settings.youtubeClientId, usingOwnClient: !!settings.youtubeClientId, signingIn: ytSigningIn })
 const YT_CHANNELS: T.YtChannel[] = Array.from({ length: 15 }, (_, i) => ({
   id: 'UC' + i, title: i % 3 === 0 ? `${ARTISTS[i % ARTISTS.length]} - Topic` : i % 3 === 1 ? `${ARTISTS[i % ARTISTS.length]} Official` : `${pick(WORDS)} ${pick(WORDS)} Vlogs`,
   thumbnail: null, included: i % 3 !== 2 && i < 12, musicGuess: i % 3 !== 2,

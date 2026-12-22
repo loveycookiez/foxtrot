@@ -1,7 +1,9 @@
-import { youtube, downloads, on, errMsg, type YtAccountStatus, type YtFeed, type YtChannel, type YtVideo } from '../api'
+import { youtube, downloads, settingsApi, on, errMsg, type YtAccountStatus, type YtFeed, type YtChannel, type YtVideo } from '../api'
 import { dl } from './downloads.svelte'
 import { toasts, guard } from './toasts.svelte'
 import { ui } from './ui.svelte'
+import { settings } from './settings.svelte'
+import type { Settings } from '../api'
 import { videoRequest } from '../util/youtube'
 import type { GetState } from './discover.svelte'
 
@@ -57,6 +59,15 @@ class YoutubeStore {
     if (this.status || this.statusLoading) return
     this.statusLoading = true
     try { this.status = await youtube.status() } catch (e) { this.error = errMsg(e) } finally { this.statusLoading = false }
+  }
+
+  /** Save the user's own Google client now, then re-read the status so sign-in unlocks at once. */
+  async saveClient(patch: Pick<Partial<Settings>, 'youtubeClientId' | 'youtubeClientSecret'>) {
+    settings.update(patch)
+    const ok = await guard(settingsApi.update($state.snapshot(settings.value) as Settings).then(() => true))
+    if (!ok) return
+    const s = await guard(youtube.status())
+    if (s) this.applyStatus(s)
   }
 
   /** Status, then the feed when signed in. */
