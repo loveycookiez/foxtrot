@@ -38,6 +38,7 @@ Run `npm run dev` and open `http://localhost:5173/` with any combination of thes
 | `?lyrics=1` / `?lyrics=0` | Turn the fullscreen lyrics column on or off. |
 | `?play` | The mock starts in the *playing* state, so the spectrum moves and the visualizers animate. |
 | `?ytnoclient` | YouTube starts signed out with no Google client, as in a fresh install. Entering a client ID in Settings unlocks sign-in. |
+| `?yterror` | YouTube feed and channel requests fail, to check the error states. |
 | `?plugins=a,b` | Enable exactly these plugins. `?plugins=` with an empty value disables all of them. |
 | `?fresh` | Ignore the stored layout and start from the defaults. |
 | `?recapDate=YYYY-MM-DD` | Pretend it is that day for the Home page's year-end recap card (it shows in December and the first week of January). |

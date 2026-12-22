@@ -55,6 +55,9 @@ pub fn map_req(e: reqwest::Error) -> ApiErr {
     }
 }
 
+/// The Google project behind the client ID has not enabled the API.
+const API_OFF: &str = "The YouTube API is switched off for your Google project. In the Google Cloud Console, enable \"YouTube Data API v3\", wait a few minutes, then try again.";
+
 fn error_reason(body: &Value) -> (String, String) {
     let reason = body["error"]["errors"][0]["reason"].as_str().unwrap_or("").to_string();
     let msg = body["error"]["message"].as_str().unwrap_or("").to_string();
@@ -68,6 +71,7 @@ pub fn classify(status: u16, body: &Value) -> ApiErr {
         401 => ApiErr::Auth,
         // The user did not tick the YouTube checkbox on Google's consent screen.
         403 if reason == "insufficientPermissions" => ApiErr::Auth,
+        403 if reason == "accessNotConfigured" || msg.contains("it is disabled") => ApiErr::Other(API_OFF.into()),
         403 if matches!(reason.as_str(), "quotaExceeded" | "dailyLimitExceeded" | "rateLimitExceeded" | "userRateLimitExceeded") => ApiErr::Quota,
         404 => ApiErr::NotFound,
         429 => ApiErr::Quota,
@@ -372,9 +376,12 @@ mod tests {
         let auth = json!({"error": {"code": 401, "message": "Request had invalid authentication credentials.", "errors": [{"message": "Invalid Credentials", "domain": "global", "reason": "authError", "location": "Authorization", "locationType": "header"}], "status": "UNAUTHENTICATED"}});
         assert_eq!(classify(401, &auth), ApiErr::Auth);
         assert_eq!(classify(403, &err_body(403, "insufficientPermissions", "Insufficient Permission")), ApiErr::Auth);
+        let off = "YouTube Data API v3 has not been used in project 1 before or it is disabled. Enable it by visiting https://example.com then retry.";
+        assert_eq!(classify(403, &err_body(403, "accessNotConfigured", off)), ApiErr::Other(API_OFF.into()));
+        assert_eq!(classify(403, &err_body(403, "forbidden", off)), ApiErr::Other(API_OFF.into()));
         // Other 403s keep Google's message.
-        match classify(403, &err_body(403, "accessNotConfigured", "YouTube Data API v3 has not been used in project 1 before.")) {
-            ApiErr::Other(m) => assert!(m.contains("has not been used")),
+        match classify(403, &err_body(403, "forbidden", "Access to this channel is forbidden.")) {
+            ApiErr::Other(m) => assert!(m.contains("this channel is forbidden")),
             other => panic!("{other:?}"),
         }
         // Error pages that are not JSON.

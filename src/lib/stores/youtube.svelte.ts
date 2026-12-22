@@ -17,6 +17,8 @@ class YoutubeStore {
   error = $state<string | null>(null)
   channels = $state.raw<YtChannel[] | null>(null)
   channelsLoading = $state(false)
+  /** Set when loading failed; the list is then only retried on request. */
+  channelsError = $state<string | null>(null)
   /** Items of the playlist that is open on Discover. */
   openPlaylistId = $state<string | null>(null)
   playlistItems = $state.raw<YtVideo[] | null>(null)
@@ -48,6 +50,7 @@ class YoutubeStore {
   private reset() {
     this.feed = null
     this.channels = null
+    this.channelsError = null
     this.error = null
     this.openPlaylistId = null
     this.playlistItems = null
@@ -115,9 +118,8 @@ class YoutubeStore {
   async loadChannels() {
     if (this.channelsLoading) return
     this.channelsLoading = true
-    const c = await guard(youtube.channels())
-    if (c) this.channels = c
-    this.channelsLoading = false
+    this.channelsError = null
+    try { this.channels = await youtube.channels() } catch (e) { this.channelsError = errMsg(e) } finally { this.channelsLoading = false }
   }
 
   async setIncluded(id: string, included: boolean) {
