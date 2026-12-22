@@ -10,6 +10,7 @@
 
   const s = $derived(settings.value)
   let q = $state('')
+  let clientInput = $state<HTMLInputElement>()
   const st = $derived(yt.status)
   const channels = $derived(yt.channels ?? [])
   const shown = $derived(filterByTitle(channels, q))
@@ -21,7 +22,7 @@
 <h3>YouTube</h3>
 <div class="card sec">
   <p class="dim help">Shows new music from your own YouTube account on the Discover page. It is read-only and uses YouTube's official API. Foxtrot never posts, likes or changes anything on your account.</p>
-  <SettingRow label="Account" desc={st && !st.signedIn && !st.hasClient ? 'Add a Google client below to turn this on.' : ''}>
+  <SettingRow label="Account" desc={st && !st.signedIn && !st.hasClient ? 'Signing in needs a Google client ID first. Add yours below and this button unlocks.' : ''}>
     {#if !st}
       <span class="dim">Loading…</span>
     {:else if st.signingIn}
@@ -31,14 +32,15 @@
       <span class="who"><Cover path={st.channelThumb} title={st.channelTitle ?? 'YouTube'} size={28} radius={14} round /><span class="ellip">{st.channelTitle ?? 'Signed in'}</span></span>
       <button class="btn sm" onclick={() => void yt.signOut()}>Sign out</button>
     {:else}
-      <button class="btn sm primary" onclick={() => void yt.signIn()} disabled={!st.hasClient}>Sign in with Google</button>
+      {#if !st.hasClient}<button class="btn sm" onclick={() => { clientInput?.scrollIntoView({ block: 'center' }); clientInput?.focus() }}>Add client ID</button>{/if}
+      <button class="btn sm primary" onclick={() => void yt.signIn()} disabled={!st.hasClient} title={st.hasClient ? undefined : 'Add a Google client ID first'}>Sign in with Google</button>
     {/if}
   </SettingRow>
 
-  <p class="dim help">Your own Google client (optional)</p>
+  <p class="dim help">Your own Google client{st?.hasClient && !st.usingOwnClient ? ' (optional)' : ' (needed to sign in)'}</p>
   <p class="dim help sub">Create a project in the <button class="link" onclick={() => openExternal('https://console.cloud.google.com/apis/credentials')}>Google Cloud Console <ExternalLink size={11} /></button>, enable "YouTube Data API v3", and create an OAuth client of type "Desktop app". Add yourself as a test user, then paste the client ID and secret here.</p>
-  <SettingRow label="YouTube client ID"><input class="input" placeholder="1234567890-abc.apps.googleusercontent.com" value={s.youtubeClientId} onchange={(e) => settings.update({ youtubeClientId: e.currentTarget.value.trim() })} autocomplete="off" /></SettingRow>
-  <SettingRow label="YouTube client secret"><input class="input" type="password" placeholder="GOCSPX-…" value={s.youtubeClientSecret} onchange={(e) => settings.update({ youtubeClientSecret: e.currentTarget.value.trim() })} autocomplete="off" /></SettingRow>
+  <SettingRow label="YouTube client ID"><input class="input" bind:this={clientInput} placeholder="1234567890-abc.apps.googleusercontent.com" value={s.youtubeClientId} onchange={(e) => void yt.saveClient({ youtubeClientId: e.currentTarget.value.trim() })} autocomplete="off" /></SettingRow>
+  <SettingRow label="YouTube client secret"><input class="input" type="password" placeholder="GOCSPX-…" value={s.youtubeClientSecret} onchange={(e) => void yt.saveClient({ youtubeClientSecret: e.currentTarget.value.trim() })} autocomplete="off" /></SettingRow>
 </div>
 
 {#if st?.signedIn}
