@@ -113,7 +113,7 @@ function plDetail(id: number): T.PlaylistDetail {
 let settings: T.Settings = {
   musicDir: 'C:\\Users\\you\\Music\\Foxtrot', removeMissingTracks: true, downloadFormat: 'opus', mp3Bitrate: 320, filenameTemplate: '{artist} - {title}',
   concurrentDownloads: 3, matchAutoAccept: 0.78, matchMinScore: 0.45, preferYoutubeMusic: true, skipDuplicates: true,
-  embedCover: true, embedLyrics: true, spotifyClientId: '', spotifyClientSecret: '', volume: 0.8, crossfadeMs: 0, gapless: true,
+  embedCover: true, embedLyrics: true, spotifyClientId: '', spotifyClientSecret: '', youtubeClientId: '', youtubeClientSecret: '', volume: 0.8, crossfadeMs: 0, gapless: true,
   normalize: true, normalizeTargetLufs: -14, eqEnabled: false, eqBands: Array(10).fill(0), eqPreampDb: 0, eqPreset: 'Flat',
   outputDevice: null, resumeOnStart: true, fadeOnPauseMs: 150, lyricsAutoFetch: true, lyricsProviders: ['lrclib', 'netease', 'kugou', 'youtube'], discordPresence: false, discordClientId: '',
   libraryFolders: ['C:\\Users\\you\\Music', 'D:\\Backup'], scanOnStartup: true, watchLibraryFolders: true, matchOnline: true, groupDuplicates: true, checkUpdates: true, showChangelog: true,
@@ -166,6 +166,44 @@ setTimeout(() => { // preload a paused session so the UI has something to show
 let jobs: T.DownloadJob[] = []
 const cand = (title: string, channel: string, score: number, reasons: string[]): T.MatchCandidate =>
   ({ url: 'https://youtube.com/watch?v=' + Math.random().toString(36).slice(2, 9), title, channel, durationMs: 200000, thumbnailUrl: null, score, reasons })
+// ---------- YouTube account feed (fake)
+let ytSignedIn = true
+let ytSigningIn = false
+let ytCancel: (() => void) | null = null
+const ytStatus = (): T.YtAccountStatus => ({ signedIn: ytSignedIn, channelTitle: ytSignedIn ? 'Sam Listener' : null, channelThumb: null, hasClient: true, usingOwnClient: false, signingIn: ytSigningIn })
+const YT_CHANNELS: T.YtChannel[] = Array.from({ length: 15 }, (_, i) => ({
+  id: 'UC' + i, title: i % 3 === 0 ? `${ARTISTS[i % ARTISTS.length]} - Topic` : i % 3 === 1 ? `${ARTISTS[i % ARTISTS.length]} Official` : `${pick(WORDS)} ${pick(WORDS)} Vlogs`,
+  thumbnail: null, included: i % 3 !== 2 && i < 12, musicGuess: i % 3 !== 2,
+}))
+const ytVideo = (i: number, ageH: number): T.YtVideo => {
+  const artist = ARTISTS[i % ARTISTS.length]
+  const trackTitle = `${pick(WORDS)} ${pick(WORDS)}`
+  const id = 'yt' + i + '_' + Math.round(ageH)
+  return { id, title: `${artist} - ${trackTitle} (Official Audio)`, channelId: 'UC' + (i % 12), channelTitle: artist, publishedAt: new Date(Date.now() - ageH * 3600000).toISOString(), durationMs: 150000 + ((i * 17000) % 120000), thumbnail: null, url: 'https://www.youtube.com/watch?v=' + id, artist, trackTitle }
+}
+const ytFeedData = (): T.YtFeed => ({
+  uploads: Array.from({ length: 12 }, (_, i) => ytVideo(i, 2 + i * 9)),
+  liked: Array.from({ length: 8 }, (_, i) => ytVideo(i + 3, 200 + i * 120)),
+  playlists: [{ id: 'PL1', title: 'Late night drive', thumbnail: null, itemCount: 14 }, { id: 'PL2', title: 'Focus', thumbnail: null, itemCount: 32 }, { id: 'PL3', title: 'Old favourites', thumbnail: null, itemCount: 7 }],
+  fetchedAt: Date.now(),
+})
+function ytAction(cmd: string, a: Record<string, unknown>): unknown {
+  switch (cmd) {
+    case 'youtube_status': return wait(ytStatus(), 150)
+    case 'youtube_sign_in': return new Promise((resolve, reject) => {
+      ytSigningIn = true; emit('youtube:status', ytStatus())
+      const t = setTimeout(() => { ytCancel = null; ytSigningIn = false; ytSignedIn = true; const s = ytStatus(); emit('youtube:status', s); resolve(s) }, 2500)
+      ytCancel = () => { clearTimeout(t); ytCancel = null; ytSigningIn = false; emit('youtube:status', ytStatus()); reject('Sign-in was cancelled') }
+    })
+    case 'youtube_sign_in_cancel': ytCancel?.(); return
+    case 'youtube_sign_out': ytSignedIn = false; emit('youtube:status', ytStatus()); return wait(undefined, 150)
+    case 'youtube_feed': return wait(ytFeedData(), a.refresh ? 900 : 500)
+    case 'youtube_channels': return wait(structuredClone(YT_CHANNELS), 250)
+    case 'youtube_set_channel_included': { const c = YT_CHANNELS.find((x) => x.id === a.channelId); if (c) c.included = !!a.included; return wait(undefined, 100) }
+    case 'youtube_playlist_items': return wait(Array.from({ length: 6 }, (_, i) => ytVideo(i + 5, 400 + i * 50)), 400)
+  }
+}
+
 function emitJob(j: T.DownloadJob) { j.updatedAt = Date.now(); emit('download:job', structuredClone(j)) }
 // ---------- recommendations (Discover)
 const recHidden = new Set<string>()
@@ -485,6 +523,7 @@ export async function handle(cmd: string, a: Record<string, unknown>): Promise<u
     case 'radio_from_track': return tracks.slice(5, 5 + (a.limit as number))
     case 'radio_suggestions': return wait(Array.from({ length: 8 }, (_, i) => ({ title: `${pick(WORDS)} ${pick(WORDS)}`, artist: pick(ARTISTS), album: null, durationMs: 200000, coverUrl: null, isrc: null, libraryTrackId: i === 2 ? 3 : null })), 200)
 
+    case 'youtube_status': case 'youtube_sign_in': case 'youtube_sign_in_cancel': case 'youtube_sign_out': case 'youtube_feed': case 'youtube_channels': case 'youtube_set_channel_included': case 'youtube_playlist_items': return ytAction(cmd, a)
     case 'recommend_feed': return wait(recFeed(!!a.refresh), a.refresh ? 900 : 500)
     case 'recommend_feedback': if (a.action === 'undo') recHidden.delete(a.id as string); else recHidden.add(a.id as string); return
     case 'recommend_profile': return wait(recProfile(), 150)
