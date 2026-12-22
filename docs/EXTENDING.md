@@ -39,6 +39,7 @@ Run `npm run dev` and open `http://localhost:5173/` with any combination of thes
 | `?play` | The mock starts in the *playing* state, so the spectrum moves and the visualizers animate. |
 | `?plugins=a,b` | Enable exactly these plugins. `?plugins=` with an empty value disables all of them. |
 | `?fresh` | Ignore the stored layout and start from the defaults. |
+| `?recapDate=YYYY-MM-DD` | Pretend it is that day for the Home page's year-end recap card (it shows in December and the first week of January). |
 | `?mini` | Render the mini-player window. |
 | `?overlay=<pluginId>[--<name>]` | Render a plugin's overlay window, as `api.openWindow()` would. |
 

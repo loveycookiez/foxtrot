@@ -130,6 +130,16 @@ export interface StatsOverview {
   libraryTrackCount: number
   libraryDurationMs: number
 }
+export interface MonthStat { month: string; listenedMs: number; plays: number }
+export interface PeriodCompare {
+  prevListenedMs: number
+  prevPlays: number
+  prevTopArtist: string | null
+  discovered: number
+  discoveredTop: TrackStat[]
+  newArtists: number
+  hasEarlierHistory: boolean
+}
 export interface HistoryItem { track: Track; playedAt: number; listenedMs: number; completed: boolean; skipped: boolean }
 
 export interface LyricLine { timeMs: number; text: string }

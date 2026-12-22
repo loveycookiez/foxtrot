@@ -3,7 +3,8 @@
   import type { StatsOverview } from '../../../api'
   import type { PluginApi } from '../../types'
   import { fmtLong } from '../../../util/format'
-  import { recapUi, RANGE_LABEL, RANGE_NOUN } from './state.svelte'
+  import { openRecap, RANGE_LABEL } from './state.svelte'
+  import { rollingPeriod } from './periods'
 
   let { api, settings }: { api: PluginApi; settings: Readonly<{ range: string }> } = $props()
 
@@ -21,7 +22,7 @@
     return () => { stale = true }
   })
 
-  const open = () => { recapUi.range = range; recapUi.open = true }
+  const open = () => openRecap(rollingPeriod(range))
 </script>
 
 <button class="card" onclick={open} aria-label="Open your listening recap">
@@ -35,7 +36,7 @@
         {#if o.topArtists[0]}<span><Mic2 size={13} /> {o.topArtists[0].artist}</span>{/if}
       </span>
     {:else if o}
-      <span class="facts dim">Nothing played in {RANGE_NOUN[range]} yet.</span>
+      <span class="facts dim">Nothing played in {rollingPeriod(range).noun} yet.</span>
     {:else}
       <span class="facts dim">Tallying…</span>
     {/if}
