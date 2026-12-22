@@ -433,6 +433,32 @@ pub struct DayStat {
     pub plays: u32,
 }
 
+/// Listening in one calendar month ("YYYY-MM", local time).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonthStat {
+    pub month: String,
+    pub listened_ms: u64,
+    pub plays: u32,
+}
+
+/// A period compared with an earlier one (see `stats::compare`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeriodCompare {
+    pub prev_listened_ms: u64,
+    pub prev_plays: u32,
+    pub prev_top_artist: Option<String>,
+    /// Songs whose first-ever play falls inside the period.
+    pub discovered: u32,
+    /// The most played of those songs (up to 3).
+    pub discovered_top: Vec<TrackStat>,
+    /// Artists first played inside the period.
+    pub new_artists: u32,
+    /// Whether anything was played before the period began (otherwise "discovered" means nothing).
+    pub has_earlier_history: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StatsOverview {

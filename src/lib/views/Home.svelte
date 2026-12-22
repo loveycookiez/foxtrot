@@ -11,6 +11,7 @@
   import { layout, WIDGET_META } from '../stores/layout.svelte'
   import { nav } from '../stores/router.svelte'
   import { ui } from '../stores/ui.svelte'
+  import YearEndCard from '../components/YearEndCard.svelte'
   import DiscoverCard from '../components/discover/DiscoverCard.svelte'
   import DiscoverSkeleton from '../components/discover/DiscoverSkeleton.svelte'
   import { discover } from '../stores/discover.svelte'
@@ -86,6 +87,8 @@
       </button>
     </div>
   </div>
+
+  <YearEndCard />
 
   {#if lib.loaded && lib.tracks.length === 0 && playlistsStore.list.length === 0}
     <Empty icon={Music4} title="Your library is empty" text="Download songs by pasting a link or typing “artist - title”.">

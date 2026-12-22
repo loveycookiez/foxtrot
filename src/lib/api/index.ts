@@ -90,7 +90,14 @@ export const playlists = {
 
 // ---- stats / lyrics / radio
 export const stats = {
-  overview: (range: T.StatsRange) => call<T.StatsOverview>('stats_overview', { range }),
+  /** `from`/`to` ("YYYY-MM-DD", inclusive, local time) replace the rolling `range` window when given. */
+  overview: (range: T.StatsRange, from?: string, to?: string) =>
+    call<T.StatsOverview>('stats_overview', { range, ...(from ? { from } : {}), ...(to ? { to } : {}) }),
+  /** Listening per calendar month, oldest first (only months with plays). */
+  months: () => call<T.MonthStat[]>('stats_months'),
+  /** Compare [from, to] with an earlier [prevFrom, prevTo] and list what was discovered in it. */
+  compare: (from: string, to: string, prevFrom?: string, prevTo?: string) =>
+    call<T.PeriodCompare>('stats_compare', { from, to, ...(prevFrom && prevTo ? { prevFrom, prevTo } : {}) }),
   history: (limit: number, offset = 0) => call<T.HistoryItem[]>('stats_history', { limit, offset }),
   clearHistory: () => call<void>('stats_clear_history'),
 }

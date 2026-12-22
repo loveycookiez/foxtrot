@@ -1,22 +1,22 @@
 import type { StatsRange } from '../../../api'
 
+import { rollingPeriod, type Period } from './periods'
+
 export type RecapRange = StatsRange
 
-/** Shared between the home widget, the command palette and the full-screen story overlay. */
-export const recapUi = $state<{ open: boolean; range: RecapRange }>({ open: false, range: 'month' })
+/** Shared between the home widget, the year-end card, the command palette and the full-screen story overlay. */
+export const recapUi = $state<{ open: boolean; period: Period }>({ open: false, period: rollingPeriod('month') })
+
+export function openRecap(period: Period) {
+  recapUi.period = period
+  recapUi.open = true
+}
 
 export const RANGE_LABEL: Record<RecapRange, string> = {
   week: 'Your week',
   month: 'Your month',
   year: 'Your year',
   allTime: 'All time',
-}
-
-export const RANGE_NOUN: Record<RecapRange, string> = {
-  week: 'the last 7 days',
-  month: 'the last 30 days',
-  year: 'the last year',
-  allTime: 'all time',
 }
 
 export function hourLabel(h: number): string {
