@@ -57,6 +57,9 @@ tauri-plugin-clipboard-manager = "2.5.0"
 sha2 = "0.10"
 walkdir = "2.5.1"
 tauri-plugin-updater = "2"
+base64 = "0.23.1"
+rand = "0.10.5"
+keyring = "4.2.0"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 lzma-rust2 = { version = "0.25.0", default-features = false, features = ["std", "xz"] }

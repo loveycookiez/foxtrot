@@ -122,6 +122,19 @@ export const recommend = {
   previewUrl: (id: string) => call<string | null>('recommend_preview_url', { id }),
 }
 
+// ---- YouTube account feed
+export const youtube = {
+  status: () => call<T.YtAccountStatus>('youtube_status'),
+  /** Opens Google sign-in in the browser and resolves once it finishes (up to 5 minutes). */
+  signIn: () => call<T.YtAccountStatus>('youtube_sign_in'),
+  cancelSignIn: () => call<void>('youtube_sign_in_cancel'),
+  signOut: () => call<void>('youtube_sign_out'),
+  feed: (refresh = false) => call<T.YtFeed>('youtube_feed', { refresh }),
+  channels: () => call<T.YtChannel[]>('youtube_channels'),
+  setChannelIncluded: (channelId: string, included: boolean) => call<void>('youtube_set_channel_included', { channelId, included }),
+  playlistItems: (playlistId: string) => call<T.YtVideo[]>('youtube_playlist_items', { playlistId }),
+}
+
 // ---- downloads
 export const downloads = {
   resolve: (input: string) => call<T.ResolvedInput>('download_resolve', { input }),
@@ -204,6 +217,8 @@ export type EventMap = {
   'library:removed-missing': { count: number; titles: string[] }
   'settings:changed': T.Settings
   'recommend:updated': T.RecommendationFeed
+  'youtube:updated': T.YtFeed
+  'youtube:status': T.YtAccountStatus
   'bridge:added': { title: string; count: number; jobIds: string[]; duplicates: number }
 }
 export async function on<K extends keyof EventMap>(name: K, cb: (payload: EventMap[K]) => void): Promise<() => void> {

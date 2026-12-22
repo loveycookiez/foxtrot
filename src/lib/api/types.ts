@@ -248,6 +248,9 @@ export interface Settings {
   embedLyrics: boolean
   spotifyClientId: string
   spotifyClientSecret: string
+  /** Own Google OAuth "Desktop app" client for the YouTube feed. Empty = the built-in one, if any. */
+  youtubeClientId: string
+  youtubeClientSecret: string
   volume: number
   crossfadeMs: number
   gapless: boolean
@@ -404,3 +407,31 @@ export interface ScanStatus {
   skippedCloud: number
   lastScanAt: number | null
 }
+
+// ---- YouTube account feed (official YouTube Data API v3, read-only)
+export interface YtAccountStatus {
+  signedIn: boolean
+  channelTitle: string | null
+  channelThumb: string | null
+  /** A client ID is available (built in or from settings), so sign-in can start. */
+  hasClient: boolean
+  usingOwnClient: boolean
+  /** A sign-in is waiting for the browser. */
+  signingIn: boolean
+}
+export interface YtVideo {
+  id: string
+  title: string
+  channelId: string
+  channelTitle: string
+  publishedAt: string | null
+  durationMs: number | null
+  thumbnail: string | null
+  url: string
+  /** Best guess from the title or a "- Topic" channel. */
+  artist: string
+  trackTitle: string
+}
+export interface YtChannel { id: string; title: string; thumbnail: string | null; included: boolean; musicGuess: boolean }
+export interface YtPlaylist { id: string; title: string; thumbnail: string | null; itemCount: number }
+export interface YtFeed { uploads: YtVideo[]; liked: YtVideo[]; playlists: YtPlaylist[]; fetchedAt: number }

@@ -4,6 +4,7 @@
   import LayoutSettings from '../components/settings/LayoutSettings.svelte'
   import VisualizerPicker from '../components/settings/VisualizerPicker.svelte'
   import LibraryFolders from '../components/settings/LibraryFolders.svelte'
+  import YtSettings from '../components/youtube/YtSettings.svelte'
   import PluginsSettings from '../components/plugins/PluginsSettings.svelte'
   import { themeManager } from '../themes/manager.svelte'
   import { fsStyles } from '../fullscreen'
@@ -338,6 +339,7 @@
           </SettingRow>
         {/if}
       </div>
+      <YtSettings />
       <h3>Browser extension</h3>
       <div class="card sec">
         <SettingRow label="Enable browser bridge" desc="Lets the Foxtrot Firefox add-on add songs to your library. Listens on 127.0.0.1 only.">

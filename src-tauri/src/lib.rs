@@ -11,6 +11,7 @@ pub mod library;
 pub mod models;
 pub mod state;
 pub mod updater;
+pub mod youtube_account;
 
 use std::sync::Arc;
 
@@ -313,6 +314,15 @@ pub fn run() {
             commands::recommend::recommend_feedback,
             commands::recommend::recommend_profile,
             commands::recommend::recommend_preview_url,
+            // youtube account feed
+            commands::youtube::youtube_status,
+            commands::youtube::youtube_sign_in,
+            commands::youtube::youtube_sign_in_cancel,
+            commands::youtube::youtube_sign_out,
+            commands::youtube::youtube_feed,
+            commands::youtube::youtube_channels,
+            commands::youtube::youtube_set_channel_included,
+            commands::youtube::youtube_playlist_items,
             // settings
             commands::settings::settings_get,
             commands::settings::settings_update,

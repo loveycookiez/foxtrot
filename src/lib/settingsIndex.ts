@@ -25,6 +25,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   ...E('integrations', 'Integrations', [
     ['Media controls', 'media keys flyout smtc'], ['Notify on track change', 'notification toast'], ['Close to tray', 'background minimize'],
     ['Discord rich presence', 'status activity'], ['Browser extension bridge', 'firefox add-on port'], ['Pairing token', 'extension'],
+    ['YouTube account', 'google sign in feed discover subscriptions liked playlists'], ['YouTube client ID', 'google oauth client secret cloud console api key credentials'], ['Channels in your feed', 'youtube subscriptions music channels include'],
   ]),
   ...E('appearance', 'Appearance', [
     ['Theme', 'dark light colors gallery mode system'], ['Accent color', 'highlight cover auto'], ['Compact mode', 'density dense'],
