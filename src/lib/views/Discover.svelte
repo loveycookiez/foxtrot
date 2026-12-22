@@ -3,6 +3,7 @@
   import DiscoverSection from '../components/discover/DiscoverSection.svelte'
   import DiscoverSkeleton from '../components/discover/DiscoverSkeleton.svelte'
   import Empty from '../components/Empty.svelte'
+  import YtDiscover from '../components/youtube/YtDiscover.svelte'
   import { discover } from '../stores/discover.svelte'
   import { nav } from '../stores/router.svelte'
   import { fmtAgo } from '../util/format'
@@ -46,6 +47,8 @@
       </button>
     </div>
   </div>
+
+  <YtDiscover />
 
   {#if feed?.coldStart}
     <div class="hint-card card">

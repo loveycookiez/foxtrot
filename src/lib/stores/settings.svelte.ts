@@ -5,7 +5,7 @@ import { toasts, guard } from './toasts.svelte'
 export const defaultSettings: Settings = {
   musicDir: '', removeMissingTracks: true, downloadFormat: 'opus', mp3Bitrate: 320, filenameTemplate: '{artist} - {title}', concurrentDownloads: 3,
   matchAutoAccept: 0.78, matchMinScore: 0.45, preferYoutubeMusic: true, skipDuplicates: true, embedCover: true, embedLyrics: true,
-  spotifyClientId: '', spotifyClientSecret: '', volume: 0.8, crossfadeMs: 0, gapless: true, normalize: true, normalizeTargetLufs: -14,
+  spotifyClientId: '', spotifyClientSecret: '', youtubeClientId: '', youtubeClientSecret: '', volume: 0.8, crossfadeMs: 0, gapless: true, normalize: true, normalizeTargetLufs: -14,
   eqEnabled: false, eqBands: Array(10).fill(0), eqPreampDb: 0, eqPreset: 'Flat', outputDevice: null, resumeOnStart: true,
   fadeOnPauseMs: 150, lyricsAutoFetch: true, lyricsProviders: ['lrclib', 'netease', 'kugou', 'youtube'], discordPresence: false, discordClientId: '', mediaControls: true, closeToTray: false,
   notifyOnTrackChange: false, bridgeEnabled: true, bridgePort: 47823, bridgeToken: '', theme: 'dark', accentColor: 'auto', compactMode: false, uiLayout: null,

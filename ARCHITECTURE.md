@@ -266,6 +266,31 @@ Code: `library/online/` (`mod`, `score`, `net`, `apply`, fixtures in `online/fix
 
 Commands: `bridge_status() -> {running, port, error}`, `bridge_regenerate_token() -> string`. Event: `bridge:added`.
 
+## YouTube feed
+
+Code: `src-tauri/src/youtube_account/` (`parse`, `token`, `oauth`, `api`, `feed`, `mod`), commands in `commands/youtube.rs`.
+
+**Official only:** the app talks to Google's OAuth endpoints and the YouTube Data API v3 (`https://www.googleapis.com/youtube/v3`) with the single scope `youtube.readonly`. No cookies, no scraping, no unofficial endpoints, and nothing is ever written to YouTube.
+
+**Contract** (models in `models.rs`): `YtAccountStatus`, `YtVideo`, `YtChannel`, `YtPlaylist`, `YtFeed`; settings `youtube_client_id` / `youtube_client_secret`. Commands: `youtube_status`, `youtube_sign_in`, `youtube_sign_in_cancel`, `youtube_sign_out`, `youtube_feed(refresh)`, `youtube_channels`, `youtube_set_channel_included(channelId, included)`, `youtube_playlist_items(playlistId)`. Events: `youtube:status` (`YtAccountStatus`: sign-in started, finished, failed or cancelled) and `youtube:updated` (`YtFeed`: a background refresh finished).
+
+**Sign-in (installed-app flow):** PKCE S256, a random `state` that must match on return, and a loopback redirect `http://127.0.0.1:<random port>` served by a one-shot tokio listener. The URL (with `access_type=offline&prompt=consent`) opens in the system browser through the opener plugin. The wait is at most 5 minutes and `youtube_sign_in_cancel` ends it. Only one sign-in runs at a time. The client is `BUILTIN_CLIENT` (a placeholder in `youtube_account/mod.rs`) unless `settings.youtube_client_id` is set. Google "Desktop app" clients need the client secret at the token endpoint even with PKCE; that secret is not confidential.
+
+**Tokens:** the refresh token is in the OS credential store (`keyring`: Windows Credential Manager, Secret Service on Linux; service `app.foxtrot.player`, user `youtube-refresh-token`). If the store is unavailable it falls back to kv `yt_token_fallback` (logged). The access token lives in memory only, refreshed when expired or on a 401. `invalid_grant` on refresh means signed out and the token is deleted. Tokens are never in `settings.json` or logs. Sign-out revokes the token at Google (best effort), deletes it, and removes every `yt_*` kv key.
+
+**Feed:**
+
+- *Music filter:* `categoryId == "10"`, or a channel title ending in " - Topic" or containing "VEVO".
+- *Channels:* `music_guess` = Topic/VEVO channel, or at least half of its 10 latest uploads are music (stored per channel in kv `yt_channel_guess` after each fetch). `included` = the user's choice (kv `yt_channel_prefs`, id to bool), else `music_guess`. Explicitly excluded channels are not fetched.
+- *Uploads:* up to 150 channels (explicit includes first, then likely music, then unknown), the uploads playlist is the channel id with `UC` replaced by `UU` (latest 10, a 404 means empty), then `videos` for category and duration. Music videos from included channels, plus every upload of explicitly included channels; newest first, at most 60 days old, at most 200.
+- *Liked:* `videos?myRating=like`, 2 pages, music only, in like order. *Playlists:* `playlists?mine=true`. `youtube_playlist_items` returns up to 200 items of a playlist without the music filter.
+- *Titles:* "Artist - Title" (also en/em dash and " | ") with noise such as "(Official Video)" stripped; Topic channels give artist = channel name; otherwise artist = channel title without a VEVO/Official affix.
+- *Caching:* kv `yt_feed` (with `fetchedAt`) is fresh for 1 hour; kv `yt_subs` (subscriptions) and `yt_me` (channel name and avatar) are also cached. A stale feed is returned at once and refreshed in the background (`youtube:updated`); `refresh = true` or no cache fetches first. Two refreshes never run at once. Changing a channel's included flag marks the cached feed stale.
+
+**Quota:** the API allows 10,000 units a day per project and every call here costs 1 unit. A full refresh is about 150 (uploads) + up to 10 (subscription pages) + about 30 (video details) + a few more, so roughly 200 units. A 403 `quotaExceeded` becomes "YouTube's daily limit for this app is used up. Try again tomorrow." and network failures become "Can't reach YouTube. Check your internet connection."
+
+*Tests:* `cargo test --lib youtube` (parsing, durations, music filter, UC to UU, the RFC 7636 PKCE vector, included/guess logic, JSON fixtures; no network).
+
 ## Recommendations
 
 Code: `src-tauri/src/library/recommend/` (`taste`, `names`, `deezer`, `fetch`, `assemble`, `feedback`, `mod`), commands in `commands/recommend.rs`.
