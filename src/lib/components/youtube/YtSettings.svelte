@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import SettingRow from '../SettingRow.svelte'
   import Cover from '../Cover.svelte'
   import { yt } from '../../stores/youtube.svelte'
@@ -16,7 +16,8 @@
   const shown = $derived(filterByTitle(channels, q))
 
   onMount(() => { void yt.ensureStatus() })
-  $effect(() => { if (yt.signedIn && !yt.channels) void yt.loadChannels() })
+  // depends on being signed in only: reacting to the list itself would retry a failure forever
+  $effect(() => { if (yt.signedIn) untrack(() => { if (!yt.channels) void yt.loadChannels() }) })
 </script>
 
 <h3>YouTube</h3>
@@ -49,6 +50,8 @@
     <p class="dim help">Music channels are picked automatically. Switch any channel on or off to change what shows up on Discover.</p>
     {#if yt.channelsLoading && !yt.channels}
       <p class="dim help">Loading your subscriptions…</p>
+    {:else if yt.channelsError}
+      <div class="err"><p class="dim help">{yt.channelsError}</p><button class="btn sm" onclick={() => void yt.loadChannels()}>Try again</button></div>
     {:else if channels.length === 0}
       <p class="dim help">No subscriptions found.</p>
     {:else}
@@ -75,6 +78,8 @@
   h3 { font-size: 14px; margin: 24px 0 10px; color: var(--text-2); text-transform: var(--label-transform); letter-spacing: 0.06em; }
   .sec { padding: 4px 22px; }
   .help { font-size: 12.5px; padding: 14px 0 4px; max-width: 700px; margin: 0; }
+  .err { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 14px; }
+  .err .btn { flex: none; }
   .help.sub { padding-top: 0; }
   .help :global(.link) { color: var(--accent); display: inline-flex; gap: 3px; align-items: center; }
   .wait { display: inline-flex; align-items: center; gap: 8px; }

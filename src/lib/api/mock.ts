@@ -170,6 +170,8 @@ const cand = (title: string, channel: string, score: number, reasons: string[]):
 // ---------- YouTube account feed (fake)
 /** `?ytnoclient`: signed out, with no Google client until one is entered in Settings. */
 const ytNoClient = typeof location !== 'undefined' && new URLSearchParams(location.search).has('ytnoclient')
+/** `?yterror`: feed and channel requests fail. */
+const ytError = typeof location !== 'undefined' && new URLSearchParams(location.search).has('yterror') ? 'The YouTube API is switched off for your Google project. In the Google Cloud Console, enable "YouTube Data API v3", wait a few minutes, then try again.' : ''
 let ytSignedIn = !ytNoClient
 let ytSigningIn = false
 let ytCancel: (() => void) | null = null
@@ -200,8 +202,8 @@ function ytAction(cmd: string, a: Record<string, unknown>): unknown {
     })
     case 'youtube_sign_in_cancel': ytCancel?.(); return
     case 'youtube_sign_out': ytSignedIn = false; emit('youtube:status', ytStatus()); return wait(undefined, 150)
-    case 'youtube_feed': return wait(ytFeedData(), a.refresh ? 900 : 500)
-    case 'youtube_channels': return wait(structuredClone(YT_CHANNELS), 250)
+    case 'youtube_feed': case 'youtube_channels': if (ytError) { console.debug('mock ' + cmd); return wait(null, 200).then(() => Promise.reject(ytError)) }
+      return cmd === 'youtube_channels' ? wait(structuredClone(YT_CHANNELS), 250) : wait(ytFeedData(), a.refresh ? 900 : 500)
     case 'youtube_set_channel_included': { const c = YT_CHANNELS.find((x) => x.id === a.channelId); if (c) c.included = !!a.included; return wait(undefined, 100) }
     case 'youtube_playlist_items': return wait(Array.from({ length: 6 }, (_, i) => ytVideo(i + 5, 400 + i * 50)), 400)
   }

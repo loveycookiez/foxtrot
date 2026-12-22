@@ -16,7 +16,9 @@
 
 <style>
   .toasts { position: fixed; right: 20px; bottom: var(--toast-bottom, calc(var(--player-h) + 20px)); z-index: 1200; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
-  .toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; max-width: 420px; padding: 10px 10px 10px 14px; border-radius: var(--radius-lg); background: var(--menu-bg); backdrop-filter: blur(var(--blur)); border: var(--border-w) solid var(--border); box-shadow: var(--shadow); font-size: 13px; animation: fadein 200ms var(--ease) both; }
+  .toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; max-width: min(420px, calc(100vw - 40px)); padding: 10px 10px 10px 14px; border-radius: var(--radius-lg); background: var(--menu-bg); backdrop-filter: blur(var(--blur)); border: var(--border-w) solid var(--border); box-shadow: var(--shadow); font-size: 13px; animation: fadein 200ms var(--ease) both; }
+  .toast > span { min-width: 0; overflow-wrap: anywhere; }
+  .toast > :global(svg), .toast > button { flex: none; }
   .toast.success :global(svg:first-child) { color: var(--success); }
   .toast.error :global(svg:first-child) { color: var(--danger); }
   .toast.info :global(svg:first-child) { color: var(--accent); }

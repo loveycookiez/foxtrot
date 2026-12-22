@@ -7,7 +7,9 @@ class Toasts {
   private n = 0
   push(kind: Toast['kind'], msg: string, ms = 4200, action?: Toast['action']) {
     const id = ++this.n
-    this.items = [...this.items.slice(-4), { id, kind, msg, action }]
+    // a repeated message replaces the one already shown instead of stacking
+    const rest = this.items.filter((t) => t.kind !== kind || t.msg !== msg)
+    this.items = [...rest.slice(-4), { id, kind, msg, action }]
     if (ms > 0) setTimeout(() => this.dismiss(id), ms)
   }
   info(m: string) { this.push('info', m) }
