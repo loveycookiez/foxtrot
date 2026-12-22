@@ -1,0 +1,49 @@
+{skin} { --accent-glow: transparent; }
+/* Deck skin. Every rule starts with {skin}; colours come from the Deck themes (--bevel-*, --lcd-*). */
+
+/* ---- sidebar: a flat panel with an inset list */
+{skin} .side { border-right: 1px solid var(--sidebar-border); box-shadow: inset -1px 0 0 var(--bevel-hi); }
+{skin} .side .scroll { margin: 6px; padding: 4px 4px 8px; background: var(--input-bg); box-shadow: inset 1px 1px 0 var(--bevel-lo), inset -1px -1px 0 var(--bevel-hi); }
+{skin} .side .sh { margin: 2px 0 4px; padding: 3px 4px; font-size: 9.5px; background: var(--bg-3); box-shadow: inset 1px 1px 0 var(--bevel-hi), inset -1px -1px 0 var(--bevel-lo); color: var(--text-2); }
+{skin} .side .item { border-radius: 0; padding: 5px 8px; gap: 8px; font-weight: 500; }
+{skin} .side .item.pl { padding: 3px 6px; font-size: 12px; }
+{skin} .side .item:hover { background: var(--surface-2); }
+{skin} .side .item.active { background: var(--sidebar-active-bg); color: var(--sidebar-active-fg); }
+{skin} .side .item.active .no { opacity: 0.9; }
+{skin} .side .tag { border-radius: 0; font-family: var(--font-mono); }
+
+/* ---- titlebar + bars: flat plate with a light top edge */
+{skin} .tb { box-shadow: inset 0 -1px 0 var(--bevel-lo), inset 0 1px 0 var(--bevel-hi); }
+{skin} .rp { box-shadow: inset 1px 0 0 var(--bevel-hi); }
+
+/* ---- controls */
+{skin} .icon-btn { border-radius: 2px; }
+{skin} .btn { border: 1px solid var(--bevel-lo); background: var(--play-bg); box-shadow: inset 1px 1px 0 var(--bevel-hi); color: var(--text); }
+{skin} .btn:active { box-shadow: inset 1px 1px 0 var(--bevel-lo); }
+{skin} .btn.primary { background: var(--accent); color: var(--on-accent); box-shadow: inset 1px 1px 0 var(--bevel-hi); }
+{skin} .input { border-radius: 0; box-shadow: inset 1px 1px 0 var(--bevel-lo), inset -1px -1px 0 var(--bevel-hi); border: 0; }
+{skin} .card { border-radius: 0; box-shadow: inset 1px 1px 0 var(--bevel-hi), inset -1px -1px 0 var(--bevel-lo); }
+{skin} .page-title { font-size: 20px; text-transform: uppercase; letter-spacing: 0.06em; }
+
+/* ---- seek groove and volume: recessed slot with a small rectangular knob */
+{skin} .bar .seek { height: 14px; }
+{skin} .bar .seek .track { height: 8px; border-radius: 0; background: var(--lcd-bg); box-shadow: inset 1px 1px 0 #000, inset -1px -1px 0 var(--bevel-hi); }
+{skin} .bar .seek:hover .track, {skin} .bar .seek.dragging .track { height: 8px; }
+{skin} .bar .seek .fill { background: var(--lcd-fg); opacity: 0.85; }
+{skin} .bar .seek .thumb { transform: scale(1); width: 14px; height: 14px; margin-left: -7px; border-radius: 1px; background: var(--play-bg); border: 1px solid var(--bevel-lo); box-shadow: inset 1px 1px 0 var(--bevel-hi); }
+{skin} .bar .slider { height: 8px; }
+{skin} .bar .vol .slider { border-radius: 0; }
+{skin} .bar .right .icon-btn { border: 1px solid transparent; }
+{skin} .bar .right .icon-btn:hover { border-color: var(--bevel-lo); box-shadow: inset 1px 1px 0 var(--bevel-hi); background: var(--surface-2); }
+{skin} .bar .right .icon-btn.on { color: var(--lcd-fg); }
+{skin} .bar .right .icon-btn.on small { color: var(--lcd-fg); }
+
+/* ---- track list: dense, zebra, flat selection bar, raised header row */
+{skin} .table .head { height: 22px; background: var(--bg-3); border-bottom: 1px solid var(--bevel-lo); box-shadow: inset 0 1px 0 var(--bevel-hi); font-size: 10px; letter-spacing: 0.1em; padding: 0 8px; }
+{skin} .table .hc { box-shadow: inset -1px 0 0 var(--bevel-lo), inset -2px 0 0 var(--bevel-hi); padding-left: 4px; }
+{skin} .table .row { margin: 0; padding: 0 8px; border-radius: 0; }
+{skin} .table .row.odd:not(.sel) { background: var(--surface-2); }
+{skin} .table .row:hover:not(.sel) { background: var(--surface-3); }
+{skin} .table .row.sel { background: var(--accent); color: var(--on-accent); }
+{skin} .table .row.sel * { color: var(--on-accent) !important; }
+{skin} .table .row.playing:not(.sel) .name { color: var(--accent); }

@@ -14,9 +14,14 @@
   import { addToPlaylistById } from '../actions'
   import { Home, Search, Compass, Library, Download, BarChart3, Settings, Plus, GripVertical, FileUp, ListMusic, ArrowUpCircle, X } from '@lucide/svelte'
   import type { Component } from 'svelte'
+  import { skinComponent, navIcon, word } from '../appearances/registry'
+  import DefaultNavItem from './DefaultNavItem.svelte'
+  import type { WordKey } from '../appearances/types'
 
   const ICONS: Record<string, Component<any>> = { home: Home, search: Search, discover: Compass, library: Library, downloads: Download, stats: BarChart3, settings: Settings }
   const collapsed = $derived(layout.d.sidebarCollapsed)
+  const Item = $derived(skinComponent('NavItem', DefaultNavItem))
+  const navLabel = (id: string) => word(('nav.' + id) as WordKey, NAV_META[id])
   const right = $derived(layout.d.sidebarSide === 'right')
   /** With top tabs the navigation section moves out of the sidebar. */
   const sections = $derived(layout.d.navStyle === 'tabs' ? layout.d.sidebarSections.filter((s) => s !== 'nav') : layout.d.sidebarSections)
@@ -102,7 +107,7 @@
         {#if !collapsed}
           <div class="sh" draggable="true" ondragstart={(e) => startDrag(e, 'section', sec)} ondragend={endDrag} role="presentation">
             <GripVertical size={12} class="grip" />
-            <span>{SECTION_META[sec]}</span>
+            <span>{word(('section.' + sec) as WordKey, SECTION_META[sec])}</span>
             {#if sec === 'playlists'}
               <span class="sp"></span>
               <button class="icon-btn sm" onclick={newPlaylist} title="New playlist" aria-label="New playlist"><Plus size={15} /></button>
@@ -115,17 +120,15 @@
         {#if sec === 'nav'}
           <nav>
             {#each layout.d.navOrder as id (id)}
-              {@const I = ICONS[id]}
+              {@const I = navIcon(id, ICONS[id])}
               <!-- svelte-ignore a11y_no_static_element_interactions -->
               <div
                 class="drag" class:over={dragKind === 'nav' && overId === id && dragId !== id}
                 draggable="true"
                 ondragstart={(e) => startDrag(e, 'nav', id)} ondragover={(e) => over(e, 'nav', id)} ondrop={() => dropOn('nav', id)} ondragend={endDrag}
               >
-                <button class="item" class:active={active(id)} onclick={() => (id === 'library' ? nav.library() : router.go(id))} title={NAV_META[id]} aria-current={active(id) ? 'page' : undefined}>
-                  <I size={18} strokeWidth={active(id) ? 2.3 : 1.9} />
-                  {#if !collapsed}<span class="ellip">{NAV_META[id]}</span>{/if}
-                  {#if id === 'downloads' && dl.badge > 0}<span class="badge" class:abs={collapsed}>{dl.badge}</span>{/if}
+                <button class="item" class:active={active(id)} onclick={() => (id === 'library' ? nav.library() : router.go(id))} title={navLabel(id)} aria-current={active(id) ? 'page' : undefined}>
+                  <Item {id} label={navLabel(id)} icon={I} active={active(id)} {collapsed} badge={id === 'downloads' ? dl.badge : 0} index={layout.d.navOrder.indexOf(id)} />
                 </button>
               </div>
             {/each}
@@ -199,8 +202,8 @@
   .item.active { background: var(--sidebar-active-bg); color: var(--sidebar-active-fg); }
   .item.pl { padding: 5px 8px; font-weight: 500; }
   .collapsed .item { justify-content: center; padding: 8px 0; }
-  .badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-md); background: var(--accent); color: var(--on-accent); font-size: 11px; display: grid; place-items: center; font-weight: 700; }
-  .badge.abs { position: absolute; top: 2px; right: 8px; min-width: 16px; height: 16px; font-size: 10px; padding: 0 4px; }
+  .side :global(.badge) { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-md); background: var(--accent); color: var(--on-accent); font-size: 11px; display: grid; place-items: center; font-weight: 700; }
+  .side :global(.badge.abs) { position: absolute; top: 2px; right: 8px; min-width: 16px; height: 16px; font-size: 10px; padding: 0 4px; }
   .tag { flex: none; font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; line-height: 1; color: var(--text-3); padding: 2px 4px; border: 1px solid var(--border-strong, var(--border)); border-radius: calc(3px * var(--radius-scale, 1)); }
   .tag.pin { border: 0; padding: 0; display: grid; place-items: center; }
   .emptypl { display: flex; gap: 8px; align-items: center; padding: 8px 10px; font-size: 12.5px; }

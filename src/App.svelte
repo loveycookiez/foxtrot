@@ -38,6 +38,8 @@
   import { startThemeManager, themeManager } from './lib/themes/manager.svelte'
   import { getTheme } from './lib/themes/registry'
   import { applyLayout } from './lib/layouts/registry'
+  import { applyAppearance, skinComponent } from './lib/appearances/registry'
+  import { startSkinManager } from './lib/appearances/manager.svelte'
   import { getVisualizer } from './lib/visualizers/registry'
   import { startPlugins } from './lib/plugins/host.svelte'
   import { slots } from './lib/plugins/slots.svelte'
@@ -48,6 +50,7 @@
   const isMain = !isMini && !isOverlay
 
   startThemeManager()
+  startSkinManager()
   if (isMain) startPlugins()
 
   onMount(() => {
@@ -83,7 +86,7 @@
   function maybeShowWhatsNew() {
     try {
       const q = new URLSearchParams(location.search)
-      if (!isTauri && ['theme', 'layout', 'fs', 'viz', 'plugins', 'fresh', 'play', 'lyrics'].some((k) => q.has(k))) return
+      if (!isTauri && ['theme', 'layout', 'appearance', 'fs', 'viz', 'plugins', 'fresh', 'play', 'lyrics'].some((k) => q.has(k))) return
       if (localStorage.getItem('foxtrot.whatsnew') === WHATS_NEW) return
       setTimeout(() => {
         if (ui.fullscreen) return
@@ -94,12 +97,14 @@
   }
 
   /**
-   * Browser mock test hooks (see docs/EXTENDING.md > Testing): ?theme=<id> &layout=<id> &fs=<styleId>
+   * Browser mock test hooks (see docs/EXTENDING.md > Testing): ?theme=<id> &layout=<id> &appearance=<id> &fs=<styleId>
    * &viz=<vizId> &lyrics=1 &play &plugins=a,b (&fresh ignores stored layout). ?mini and
    * ?overlay=<pluginId> render the other window kinds.
    */
   function applyQaParams() {
     const q = new URLSearchParams(location.search)
+    const ap = q.get('appearance')
+    if (ap && !applyAppearance(ap, { silent: true })) console.warn('[qa] unknown appearance', ap)
     const th = q.get('theme')
     if (th) { if (getTheme(th)) themeManager.preview(th); else console.warn('[qa] unknown theme', th) }
     const lay = q.get('layout')
@@ -188,6 +193,8 @@
   const d = $derived(layout.d)
   const floating = $derived(d.playerBarVariant === 'floating')
   const pbTop = $derived(d.playerBarPos === 'top')
+  const Bar = $derived(skinComponent('PlayerBar', PlayerBar))
+  const Side = $derived(skinComponent('Sidebar', Sidebar))
 </script>
 
 <svelte:window onkeydown={keydown} oncontextmenu={(e) => { if (!typing(e.target)) e.preventDefault() }} />
@@ -200,9 +207,9 @@
   <div class="app" class:sb-right={d.sidebarSide === 'right'} class:floating class:pb-top={pbTop} data-nav={d.navStyle}>
     <Titlebar />
     {#if d.navStyle === 'tabs'}<TopNav />{/if}
-    {#if pbTop && !floating}<PlayerBar />{/if}
+    {#if pbTop && !floating}<Bar />{/if}
     <div class="mid">
-      {#if d.sidebarVisible}<Sidebar />{/if}
+      {#if d.sidebarVisible}<Side />{/if}
       <main class="view">
         {#key rn + router.route.params.join('/')}
           <div class="vp">
@@ -220,11 +227,11 @@
             {:else}<Home />{/if}
           </div>
         {/key}
-        {#if floating}<PlayerBar />{/if}
+        {#if floating}<Bar />{/if}
       </main>
       <RightPanel />
     </div>
-    {#if !pbTop && !floating}<PlayerBar />{/if}
+    {#if !pbTop && !floating}<Bar />{/if}
   </div>
 
   <PluginOutlet entries={slots.overlays} />

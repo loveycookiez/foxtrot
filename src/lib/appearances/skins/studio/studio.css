@@ -1,0 +1,33 @@
+/* Studio skin: frosted sidebar and bars, hairlines, generous rows. Colours come from the Studio themes. */
+
+/* ---- sidebar: translucent material, small rows, quiet headings */
+{skin} .side { border-right-width: 0.5px; backdrop-filter: blur(var(--blur)) saturate(var(--saturate)); }
+{skin} .side.right { border-left-width: 0.5px; }
+{skin} .side .scroll { padding: 8px 10px 16px; }
+{skin} .side .item { padding: 5px 10px; gap: 8px; border-radius: 6px; font-weight: 500; color: var(--text); }
+{skin} .side .item.pl { padding: 4px 8px; font-weight: 400; }
+{skin} .side .item:not(.active):hover { background: var(--hover); }
+{skin} .side .sh { font-size: 12px; font-weight: 600; padding: 10px 8px 4px 2px; color: var(--text-3); }
+{skin} .side .tag { border-radius: 4px; }
+
+/* ---- bars and chrome: hairlines instead of heavy borders */
+{skin} .tb { border-bottom-width: 0.5px; }
+{skin} .card { box-shadow: none; border-radius: 10px; }
+{skin} .btn { border-radius: 8px; font-weight: 500; }
+{skin} .btn.primary { box-shadow: none; }
+{skin} .page-title { font-size: 26px; margin-bottom: 18px; }
+
+/* ---- seek bar: very thin, knob only on hover */
+{skin} .bar .seek { height: 12px; }
+{skin} .bar .seek .track { height: 3px; }
+{skin} .bar .seek:hover .track, {skin} .bar .seek.dragging .track { height: 5px; }
+{skin} .bar .seek .fill { background: var(--text-2); }
+{skin} .bar .seek:hover .fill { background: var(--accent); }
+{skin} .bar .right .icon-btn { border-radius: 8px; }
+
+/* ---- track list: no row borders, soft stripes, rounded selection */
+{skin} .table .head { height: 32px; font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; background: transparent; border-bottom: 0.5px solid var(--border); color: var(--text-3); padding: 0 20px; }
+{skin} .table .row { margin: 0 10px; padding: 0 10px; border-radius: 7px; }
+{skin} .table .row.odd:not(.sel):not(:hover) { background: var(--surface); }
+{skin} .table .row.sel { background: var(--accent-soft); }
+{skin} .table .row:hover:not(.sel) { background: var(--hover); }
