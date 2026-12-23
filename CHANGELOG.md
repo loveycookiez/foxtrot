@@ -4,12 +4,12 @@ Shown inside Foxtrot once after an update (Settings → About shows it any time)
 Format: `## <version> - <YYYY-MM-DD>`, optional `### <group>` headings, and `- ` bullets.
 The release script uses the newest section as the update's release notes.
 
-## 0.2.3 - 2026-12-21
+## 0.2.3 - 2026-12-23
 
 ### New
 - A year-end recap. In December, and the first week of January, the Home page shows a "Your 2026 in music" card that opens your year as a story: top songs, artists and genres, your busiest month and time of day, how it compares with the year before, the songs you discovered, and a one-sentence summary. You can dismiss it for the year. The recap also has a period picker now, so you can watch any past month or year, this month so far, or all time.
 - Choose which buttons the player bar shows. In Settings → Layout → Player bar buttons, turn the sleep timer, lyrics, queue, mini player, fullscreen, volume and plugin buttons on or off, and drag them into any order. Your choice stays when you switch layout presets.
-- New music from your YouTube account. Sign in with Google in Settings → Integrations, and Discover shows new uploads from the music channels you follow, your liked music and your playlists, ready to download. Foxtrot only reads your account through YouTube's official API and never changes anything on it. You choose which channels count.
+- New music from your YouTube account. Sign in with Google in Settings → Integrations, and Discover shows new uploads from the music channels you follow, your liked music and your playlists, ready to download. Foxtrot only reads your account through YouTube's official API and never changes anything on it. You choose which channels count. For now this needs your own free Google client ID; the YouTube settings explain how to create one.
 - Appearances that change the whole design, not just the colors. In Settings → Appearance, pick Deck (a retro hi-fi look with an LCD readout and a dense track list) or Studio (a clean look with a frosted sidebar and a centered now-playing display). You can undo or switch back at any time.
 
 ## 0.2.2 - 2026-12-08
